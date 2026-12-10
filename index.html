@@ -1,11 +1,10 @@
- 
- 
 <!DOCTYPE html>
 <html lang="es">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Los Bollos de Don Capilla</title>
+
 <style>
 *{box-sizing:border-box}
 body{
@@ -39,7 +38,7 @@ display:block;
 font-size:27px;
 }
 main{
-max-width:520px;
+max-width:650px;
 margin:auto;
 padding:20px;
 }
@@ -72,37 +71,94 @@ line-height:1.6;
 }
 button{
 width:100%;
-padding:17px;
-margin:8px 0;
-border:1px solid #d4a342;
-border-radius:15px;
-background:linear-gradient(135deg,#a51010,#690000);
+padding:15px;
+margin:6px 0;
+border:0;
+border-radius:12px;
+background:#800d0d;
 color:white;
 font-size:17px;
 font-weight:bold;
-box-shadow:0 4px 8px #0002;
 cursor:pointer;
 }
 button.alt{
-background:linear-gradient(135deg,#ffe29a,#d8a13a);
+background:#e9bd62;
 color:#542710;
 }
+button:disabled{
+opacity:.5;
+cursor:default;
+}
 section{
-background:#fffdf8;
-border:1px solid #dfc58b;
-border-radius:22px;
-padding:20px;
+background:white;
+border:1px solid #e9d6ae;
+border-radius:18px;
+padding:16px;
 margin:20px 0;
-box-shadow:0 5px 15px #a77b3020;
+}
+.catalogo{
+display:grid;
+grid-template-columns:repeat(2,minmax(0,1fr));
+gap:12px;
+}
+.producto{
+border:1px solid #e9d6ae;
+border-radius:15px;
+overflow:hidden;
+background:#fffaf0;
+padding-bottom:12px;
+display:flex;
+flex-direction:column;
+}
+.producto img{
+width:100%;
+aspect-ratio:1/1;
+object-fit:cover;
+}
+.producto h3{
+font-size:16px;
+margin:12px 5px;
+min-height:58px;
+}
+.precio{
+font-size:24px;
+font-weight:bold;
+color:#800d0d;
+margin:auto 0 10px;
+}
+.cantidad{
+display:flex;
+align-items:center;
+justify-content:center;
+gap:12px;
+}
+.cantidad button{
+width:38px;
+height:38px;
+padding:0;
+font-size:24px;
+}
+.cantidad span{
+font-size:20px;
+font-weight:bold;
+}
+.total{
+font-size:30px;
+font-weight:bold;
+color:#800d0d;
+}
+.nota{
+font-size:13px;
+color:#795b40;
 }
 footer{
 background:#542710;
-color:#ffe29a;
-padding:25px;
-border-top:3px solid #d4a342;
+color:#fff4df;
+padding:24px;
 }
 </style>
 </head>
+
 <body>
 
 <header>
@@ -113,58 +169,199 @@ border-top:3px solid #d4a342;
 
 <main>
 
-<img class="logo" src="file_00000000f4d481f9a688f410dc11485e.webp" alt="Los Bollos de Don Capilla">
+<img class="logo"
+src="file_00000000f4d481f9a688f410dc11485e.webp"
+alt="Los Bollos de Don Capilla">
 
 <div class="gold">DESDE 1990</div>
 
 <h1>Los Bollos de Don Capilla</h1>
-
 <h2>Sabor y tradición</h2>
 
-<p>Bienvenidos a nuestra familia. Disfruta el sabor artesanal y la tradición de nuestros bollos.</p>
+<p>Bienvenidos a nuestra familia.
+Disfruta el sabor artesanal y la tradición
+de nuestros deliciosos bollos rellenos.</p>
 
 <section>
 <h2>🥖 Nuestras hornadas</h2>
 <p>El sabor de una tradición hecha con amor.</p>
 
-<button onclick="mostrar('catalogo')">Ver nuestros productos</button>
+<button onclick="ir('productos')">
+Ver nuestros productos
+</button>
 
-<button onclick="mostrar('pedidos')">Realizar mi pedido</button>
+<button onclick="ir('pedido')">
+Realizar mi pedido
+</button>
 
-<button class="alt" onclick="mostrar('avisos')">🔔 Avisos de nuevas hornadas</button>
+<button class="alt" onclick="ir('avisos')">
+🔔 Avisos de nuevas hornadas
+</button>
 </section>
 
-<section id="detalle" hidden>
-<h2 id="titulo"></h2>
-<p id="mensaje"></p>
-<button onclick="document.getElementById('detalle').hidden=true">Regresar</button>
+<section id="productos">
+<h2>Nuestros bollos rellenos</h2>
+<p>¡Elige tus sabores favoritos!</p>
+
+<div class="catalogo" id="catalogo"></div>
+
+<p class="nota">
+Imágenes ilustrativas.
+Disponibilidad pendiente de confirmar.
+</p>
+
+<button onclick="ir('pedido')">
+🛒 Ver mi pedido
+</button>
+</section>
+
+<section id="pedido">
+<h2>🛒 Mi pedido</h2>
+
+<div id="resumen">
+Todavía no has seleccionado bollos.
+</div>
+
+<p>Total de piezas: <b id="piezas">0</b></p>
+
+<div class="total" id="total">$0.00 MXN</div>
+
+<button onclick="ir('productos')">
+Seguir eligiendo
+</button>
+
+<button class="alt" onclick="vaciar()">
+Vaciar carrito
+</button>
+
+<button disabled>
+Enviar pedido — Próximamente
+</button>
+
+<p class="nota">
+Carrito de prueba. Aún no se envían pedidos.
+</p>
+</section>
+
+<section id="avisos">
+<h2>🔔 Nuevas hornadas</h2>
+<p>Próximamente podrás recibir avisos
+cuando tengamos bollos recién horneados.</p>
 </section>
 
 <section>
 <h2>Nuestra historia</h2>
-<p>Desde 1990, compartiendo sabor, tradición y amor por la panadería artesanal.</p>
+<p>Desde 1990, compartiendo sabor,
+tradición y amor por la panadería artesanal.</p>
 </section>
 
 </main>
 
 <footer>
-<strong>Los Bollos de Don Capilla</strong>
-<p>Desde 1990 · Sabor y tradición</p>
+Los Bollos de Don Capilla<br>
+Desde 1990 · Sabor y tradición<br><br>
 Dios en primer lugar que todo
 </footer>
 
 <script>
-function mostrar(opcion){
-const datos={
-catalogo:['Nuestros productos','Próximamente podrás consultar nuestros bollos, precios y disponibilidad.'],
-pedidos:['Realizar pedido','Estamos preparando nuestro sistema de pedidos en línea.'],
-avisos:['Nuevas hornadas','Próximamente podrás activar las notificaciones de bollos recién horneados.']
-};
-document.getElementById('titulo').textContent=datos[opcion][0];
-document.getElementById('mensaje').textContent=datos[opcion][1];
-document.getElementById('detalle').hidden=false;
-document.getElementById('detalle').scrollIntoView({behavior:'smooth'});
+
+const productos = [
+{
+nombre:"Bollo hawaiano",
+imagen:"hawaiano.jpg",
+precio:20,
+cantidad:0
+},
+{
+nombre:"Bollo choriqueso",
+imagen:"choriqueso.jpg",
+precio:20,
+cantidad:0
+},
+{
+nombre:"Philadelphia con zarzamora",
+imagen:"zarzamora.jpg",
+precio:20,
+cantidad:0
+},
+{
+nombre:"Jalapeño con queso",
+imagen:"jalapeno.jpg",
+precio:20,
+cantidad:0
 }
+];
+
+function cargar(){
+
+document.getElementById("catalogo").innerHTML =
+productos.map((p,i)=>`
+<div class="producto">
+<img src="${p.imagen}" alt="${p.nombre}" loading="lazy">
+<h3>${p.nombre}</h3>
+<div class="precio">$${p.precio}.00</div>
+<div class="cantidad">
+<button aria-label="Quitar ${p.nombre}"
+onclick="cambiar(${i},-1)">−</button>
+<span id="cantidad${i}">0</span>
+<button aria-label="Agregar ${p.nombre}"
+onclick="cambiar(${i},1)">+</button>
+</div>
+</div>
+`).join("");
+
+actualizar();
+}
+
+function cambiar(i,n){
+productos[i].cantidad =
+Math.max(0,productos[i].cantidad+n);
+actualizar();
+}
+
+function actualizar(){
+
+let total=0;
+let piezas=0;
+let resumen="";
+
+productos.forEach((p,i)=>{
+
+document.getElementById("cantidad"+i)
+.textContent=p.cantidad;
+
+piezas+=p.cantidad;
+total+=p.cantidad*p.precio;
+
+if(p.cantidad>0){
+resumen+=`<p>${p.cantidad} × ${p.nombre}
+<br><b>$${p.cantidad*p.precio}.00</b></p>`;
+}
+
+});
+
+document.getElementById("resumen").innerHTML =
+resumen || "Todavía no has seleccionado bollos.";
+
+document.getElementById("piezas").textContent=piezas;
+
+document.getElementById("total").textContent =
+"$"+total.toFixed(2)+" MXN";
+
+}
+
+function vaciar(){
+productos.forEach(p=>p.cantidad=0);
+actualizar();
+}
+
+function ir(id){
+document.getElementById(id)
+.scrollIntoView({behavior:"smooth"});
+}
+
+cargar();
+
 </script>
 
 </body>

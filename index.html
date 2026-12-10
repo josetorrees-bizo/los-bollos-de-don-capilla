@@ -1,0 +1,68 @@
+ 
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Los Bollos de Don Capilla</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#fff4df;color:#542710;font-family:Arial,sans-serif;text-align:center}
+header{background:#800d0d;color:#ffe5a0;padding:18px;font-weight:bold}
+main{max-width:520px;margin:auto;padding:24px}
+.logo{width:150px;height:150px;margin:15px auto;border:4px double #bd8c36;border-radius:50%;background:#800d0d;color:#ffe5a0;display:grid;place-content:center;font-size:65px}
+h1{font-family:Georgia,serif;font-size:36px;margin:15px 0}
+h2{font-family:Georgia,serif}
+.gold{color:#94651c;font-weight:bold;letter-spacing:3px}
+p{line-height:1.6}
+button{width:100%;padding:17px;margin:8px 0;border:0;border-radius:12px;background:#800d0d;color:white;font-size:17px;font-weight:bold;cursor:pointer}
+button.alt{background:#e9bd62;color:#542710}
+section{background:white;border:1px solid #e9d6ae;border-radius:18px;padding:20px;margin:20px 0}
+footer{background:#542710;color:#fff4df;padding:24px}
+#mensaje{min-height:30px}
+</style>
+</head>
+<body>
+<header>Dios en primer lugar que todo</header>
+<main>
+<div class="logo">🥖</div>
+<div class="gold">DESDE 1990</div>
+<h1>Los Bollos de Don Capilla</h1>
+<h2>Sabor y tradición</h2>
+<p>Bienvenidos a nuestra familia. Disfruta el sabor artesanal y la tradición de nuestros bollos.</p>
+<section>
+<h2>🥖 Nuestras hornadas</h2>
+<p>El sabor de una tradición hecha con amor.</p>
+<button onclick="mostrar('catalogo')">Ver nuestros productos</button>
+<button onclick="mostrar('pedidos')">Realizar mi pedido</button>
+<button class="alt" onclick="mostrar('avisos')">🔔 Avisos de nuevas hornadas</button>
+</section>
+<section id="detalle" hidden>
+<h2 id="titulo"></h2>
+<p id="mensaje"></p>
+<button onclick="document.getElementById('detalle').hidden=true">Regresar</button>
+</section>
+<section>
+<h2>Nuestra historia</h2>
+<p>Desde 1990, compartiendo sabor, tradición y amor por la panadería artesanal.</p>
+</section>
+</main>
+<footer>
+Los Bollos de Don Capilla<br>
+Desde 1990 · Sabor y tradición
+</footer>
+<script>
+function mostrar(opcion){
+const datos={
+catalogo:['Nuestros productos','Próximamente podrás consultar nuestros bollos, precios y disponibilidad.'],
+pedidos:['Realizar pedido','Estamos preparando nuestro sistema de pedidos en línea.'],
+avisos:['Nuevas hornadas','Próximamente podrás activar las notificaciones de bollos recién horneados.']
+};
+document.getElementById('titulo').textContent=datos[opcion][0];
+document.getElementById('mensaje').textContent=datos[opcion][1];
+document.getElementById('detalle').hidden=false;
+document.getElementById('detalle').scrollIntoView({behavior:'smooth'});
+}
+</script>
+</body>
+</html>

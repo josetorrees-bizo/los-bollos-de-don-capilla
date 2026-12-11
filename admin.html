@@ -8,19 +8,24 @@
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#f8f0e3;color:#49301d;font-family:Arial,sans-serif}
-header{background:#49301d;color:#fff;padding:25px;text-align:center}
+header{background:#49301d;color:white;padding:25px;text-align:center}
 h1{font-size:25px;margin:0}
 main{max-width:600px;margin:auto;padding:18px}
 .tarjeta{background:white;padding:20px;border-radius:15px;margin-bottom:15px;box-shadow:0 3px 12px #0001}
-input,button{width:100%;padding:13px;margin:8px 0;border-radius:8px;font-size:16px}
+input,button,.whatsapp{width:100%;padding:13px;margin:8px 0;border-radius:8px;font-size:16px}
 input{border:1px solid #ccc}
 button{background:#79502d;color:white;border:0;cursor:pointer}
 button:disabled{opacity:.5}
 label{font-weight:bold}
 input[type=checkbox]{width:auto}
 #mensaje{white-space:pre-wrap}
-.salir{background:#993b32}
+.salir,.cancelar{background:#993b32}
+.confirmar{background:#287446}
+.whatsapp{display:block;background:#16894b;color:white;text-align:center;text-decoration:none}
+.estado{background:#f3e3c5;padding:8px;border-radius:8px;font-weight:bold}
+.total{font-size:22px;font-weight:bold}
 footer{text-align:center;padding:20px}
+[hidden]{display:none!important}
 </style>
 </head>
 <body>
@@ -29,6 +34,7 @@ footer{text-align:center;padding:20px}
 <p>Desde 1990 · Sabor y tradición</p>
 <p>Panel de administración</p>
 </header>
+
 <main>
 <section id="acceso" class="tarjeta">
 <h2>Acceso privado</h2>
@@ -40,74 +46,271 @@ footer{text-align:center;padding:20px}
 <button type="submit">Iniciar sesión</button>
 </form>
 </section>
+
 <p id="mensaje" role="status"></p>
+
 <section id="panel" hidden>
+<button id="verPedidos">Administrar pedidos</button>
+<button id="verInventario">Control de inventario</button>
+
+<section id="zonaPedidos">
+<h2>Pedidos de clientes</h2>
+<button id="recargarPedidos">Actualizar pedidos</button>
+<div id="pedidos"></div>
+</section>
+
+<section id="zonaInventario" hidden>
 <h2>Control de inventario</h2>
 <button id="recargar">Actualizar catálogo</button>
 <div id="productos"></div>
+</section>
+
 <button id="salir" class="salir">Cerrar sesión</button>
 </section>
 </main>
+
 <footer>Dios en primer lugar que todo</footer>
+
 <script>
-const db = supabase.createClient(
+const db=supabase.createClient(
 "https://dxucbhjehiotcdkgqvlw.supabase.co",
 "sb_publishable_pGf2aCR98soFYrgY-VJFXA_dYbQ-Mqk",
 {auth:{persistSession:false}}
 );
 
-const el = id => document.getElementById(id);
-const mensaje = texto => el("mensaje").textContent = texto;
+const ADMIN="ee07299a-ec5f-4cc9-9527-dde4a0e5e9df";
+const el=id=>document.getElementById(id);
+const mensaje=texto=>el("mensaje").textContent=texto;
+const dinero=n=>Number(n).toLocaleString("es-MX",{
+style:"currency",currency:"MXN"
+});
 
-el("formulario").onsubmit = async e => {
+let activo=false;
+let sesion=0;
+
+el("formulario").onsubmit=async e=>{
 e.preventDefault();
+const boton=e.target.querySelector("button");
+boton.disabled=true;
 mensaje("Verificando acceso...");
-try {
-const {error} = await db.auth.signInWithPassword({
+try{
+const {data,error}=await db.auth.signInWithPassword({
 email:el("correo").value.trim(),
 password:el("clave").value
 });
 el("clave").value="";
-if(error) throw error;
+if(error)throw error;
+
+if(data.user?.id!==ADMIN){
+await db.auth.signOut();
+throw new Error("Acceso no autorizado");
+}
+
+activo=true;
+sesion++;
 el("acceso").hidden=true;
 el("panel").hidden=false;
-await cargar();
+await mostrarPedidos();
+
 }catch(error){
-mensaje("No se pudo iniciar sesión: "+error.message);
+mensaje("Error: "+error.message);
+}finally{
+boton.disabled=false;
 }
 };
 
+async function mostrarPedidos(){
+if(!activo)return;
+el("zonaPedidos").hidden=false;
+el("zonaInventario").hidden=true;
+await cargarPedidos();
+}
+
+async function mostrarInventario(){
+if(!activo)return;
+el("zonaPedidos").hidden=true;
+el("zonaInventario").hidden=false;
+await cargar();
+}
+
+async function cargarPedidos(){
+if(!activo)return;
+const turno=sesion;
+mensaje("Cargando pedidos...");
+el("pedidos").replaceChildren();
+
+try{
+const {data,error}=await db.from("pedidos")
+.select("id,cliente,telefono,total,estado,fecha,detalle_pedidos(producto_id,cantidad,precio_unitario,productos(nombre))")
+.order("fecha",{ascending:false})
+.limit(100);
+
+if(error)throw error;
+if(!activo||turno!==sesion)return;
+
+if(!data.length){
+el("pedidos").textContent="Todavía no hay pedidos registrados.";
+mensaje("Pedidos actualizados");
+return;
+}
+
+for(const p of data){
+const tarjeta=document.createElement("article");
+tarjeta.className="tarjeta";
+
+tarjeta.innerHTML=`
+<h2 class="cliente"></h2>
+<p class="numero"></p>
+<p class="telefono"></p>
+<p class="fecha"></p>
+<p class="estado"></p>
+<div class="detalle"></div>
+<p class="total"></p>
+<div class="acciones"></div>
+`;
+
+tarjeta.querySelector(".cliente").textContent=p.cliente;
+tarjeta.querySelector(".numero").textContent="Pedido: "+p.id.slice(0,8);
+tarjeta.querySelector(".telefono").textContent="Teléfono: "+p.telefono;
+tarjeta.querySelector(".fecha").textContent=new Date(p.fecha).toLocaleString("es-MX");
+tarjeta.querySelector(".estado").textContent="Estado: "+p.estado;
+tarjeta.querySelector(".total").textContent="Total: "+dinero(p.total);
+
+const resumen=[];
+
+for(const d of p.detalle_pedidos||[]){
+const nombre=d.productos?.nombre||"Producto "+d.producto_id;
+const linea=document.createElement("p");
+linea.textContent=d.cantidad+" × "+nombre+" — "+dinero(d.cantidad*d.precio_unitario);
+tarjeta.querySelector(".detalle").appendChild(linea);
+resumen.push(d.cantidad+" × "+nombre);
+}
+
+const acciones=tarjeta.querySelector(".acciones");
+const telefono=String(p.telefono).replace(/\D/g,"");
+
+if(/^\d{10}$/.test(telefono)&&
+["pendiente","confirmado"].includes(p.estado)){
+
+const texto="Hola, "+p.cliente+
+". Te saludamos de Los Bollos de Don Capilla.\n\n"+
+"Tu pedido:\n"+resumen.join("\n")+
+"\n\nTotal: "+dinero(p.total)+
+"\n\n¿Nos confirmas tu pedido para acordar la entrega?";
+
+const enlace=document.createElement("a");
+enlace.className="whatsapp";
+enlace.textContent="Contactar por WhatsApp";
+enlace.href="https://wa.me/52"+telefono+"?text="+encodeURIComponent(texto);
+enlace.target="_blank";
+enlace.rel="noopener noreferrer";
+acciones.appendChild(enlace);
+}
+
+if(p.estado==="pendiente"){
+const boton=document.createElement("button");
+boton.className="confirmar";
+boton.textContent="Confirmar pedido";
+boton.onclick=()=>cambiarPedido(
+p.id,"confirmar_pedido",tarjeta
+);
+acciones.appendChild(boton);
+}
+
+if(["pendiente","confirmado"].includes(p.estado)){
+const boton=document.createElement("button");
+boton.className="cancelar";
+boton.textContent="Cancelar y recuperar inventario";
+boton.onclick=()=>cambiarPedido(
+p.id,"cancelar_pedido",tarjeta
+);
+acciones.appendChild(boton);
+}
+
+el("pedidos").appendChild(tarjeta);
+}
+
+mensaje("Pedidos actualizados");
+
+}catch(error){
+if(activo&&turno===sesion)
+mensaje("Error al cargar pedidos: "+error.message);
+}
+}
+
+async function cambiarPedido(id,funcion,tarjeta){
+if(!activo)return;
+
+const pregunta=funcion==="cancelar_pedido"
+?"¿Cancelar este pedido y devolver los bollos al inventario?"
+:"¿El cliente ya confirmó su pedido por WhatsApp?";
+
+if(!window.confirm(pregunta))return;
+
+const turno=sesion;
+const botones=tarjeta.querySelectorAll("button");
+botones.forEach(b=>b.disabled=true);
+
+try{
+const {error}=await db.rpc(funcion,{
+p_pedido_id:id
+});
+if(error)throw error;
+if(!activo||turno!==sesion)return;
+
+el("productos").replaceChildren();
+await cargarPedidos();
+
+mensaje(funcion==="cancelar_pedido"
+?"Pedido cancelado. Inventario recuperado."
+:"Pedido confirmado correctamente.");
+
+}catch(error){
+if(activo&&turno===sesion)
+mensaje("Error: "+error.message);
+}finally{
+botones.forEach(b=>b.disabled=false);
+}
+}
+
 async function cargar(){
+if(!activo)return;
+const turno=sesion;
 mensaje("Cargando productos...");
 el("productos").replaceChildren();
+
+try{
 const {data,error}=await db.from("productos")
 .select("id,nombre,precio,existencias,activo")
 .order("id");
-if(error){
-mensaje(error.message);
-return;
-}
-mensaje("Catálogo cargado");
+
+if(error)throw error;
+if(!activo||turno!==sesion)return;
+
 for(const p of data){
 const tarjeta=document.createElement("form");
 tarjeta.className="tarjeta";
 tarjeta.innerHTML=`
 <h2></h2>
 <label>Precio en pesos</label>
-<input class="precio" type="number" min="0" step="0.01" required>
+<input class="precio" type="number" min="0.01" step="0.01" required>
 <label>Existencias disponibles</label>
 <input class="stock" type="number" min="0" step="1" required>
 <label><input class="activo" type="checkbox"> Producto activo</label>
 <button type="submit">Guardar cambios</button>
 `;
+
 tarjeta.querySelector("h2").textContent=p.nombre;
 tarjeta.querySelector(".precio").value=p.precio;
 tarjeta.querySelector(".stock").value=p.existencias;
 tarjeta.querySelector(".activo").checked=p.activo;
+
 tarjeta.onsubmit=async e=>{
 e.preventDefault();
+if(!activo||turno!==sesion)return;
 const boton=tarjeta.querySelector("button");
 boton.disabled=true;
+
 try{
 const {data,error}=await db.from("productos")
 .update({
@@ -116,33 +319,60 @@ existencias:Number(tarjeta.querySelector(".stock").value),
 activo:tarjeta.querySelector(".activo").checked
 })
 .eq("id",p.id)
+.eq("existencias",p.existencias)
+.eq("precio",p.precio)
+.eq("activo",p.activo)
 .select("id");
-if(error) throw error;
-if(!data || data.length!==1)
-throw new Error("Actualización no autorizada");
+
+if(error)throw error;
+
+if(!data||data.length!==1)
+throw new Error("El producto cambió. Actualiza el catálogo antes de guardar.");
+
+if(!activo||turno!==sesion)return;
+
+await cargar();
 mensaje("Cambios guardados: "+p.nombre);
+
 }catch(error){
+if(activo&&turno===sesion)
 mensaje("Error: "+error.message);
 }finally{
 boton.disabled=false;
 }
 };
+
 el("productos").appendChild(tarjeta);
+}
+
+mensaje("Catálogo cargado");
+
+}catch(error){
+if(activo&&turno===sesion)
+mensaje("Error: "+error.message);
 }
 }
 
+el("verPedidos").onclick=mostrarPedidos;
+el("verInventario").onclick=mostrarInventario;
+el("recargarPedidos").onclick=cargarPedidos;
 el("recargar").onclick=cargar;
+
 el("salir").onclick=async()=>{
-const {error}=await db.auth.signOut();
-if(error){
-mensaje(error.message);
-return;
-}
+activo=false;
+sesion++;
 el("productos").replaceChildren();
+el("pedidos").replaceChildren();
 el("panel").hidden=true;
 el("acceso").hidden=false;
-mensaje("Sesión cerrada correctamente");
+el("clave").value="";
+
+const {error}=await db.auth.signOut();
+mensaje(error
+?"Error al cerrar sesión: "+error.message
+:"Sesión cerrada correctamente");
 };
 </script>
 </body>
-</html>
+  </html>
+  

@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Administración | Don Capilla</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f8f0e3;color:#49301d;font-family:Arial,sans-serif}
+header{background:#49301d;color:#fff;padding:25px;text-align:center}
+h1{font-size:25px;margin:0}
+main{max-width:600px;margin:auto;padding:18px}
+.tarjeta{background:white;padding:20px;border-radius:15px;margin-bottom:15px;box-shadow:0 3px 12px #0001}
+input,button{width:100%;padding:13px;margin:8px 0;border-radius:8px;font-size:16px}
+input{border:1px solid #ccc}
+button{background:#79502d;color:white;border:0;cursor:pointer}
+button:disabled{opacity:.5}
+label{font-weight:bold}
+input[type=checkbox]{width:auto}
+#mensaje{white-space:pre-wrap}
+.salir{background:#993b32}
+footer{text-align:center;padding:20px}
+</style>
+</head>
+<body>
+<header>
+<h1>Los Bollos de Don Capilla</h1>
+<p>Desde 1990 · Sabor y tradición</p>
+<p>Panel de administración</p>
+</header>
+<main>
+<section id="acceso" class="tarjeta">
+<h2>Acceso privado</h2>
+<form id="formulario">
+<label>Correo electrónico</label>
+<input id="correo" type="email" required autocomplete="username">
+<label>Contraseña</label>
+<input id="clave" type="password" required autocomplete="current-password">
+<button type="submit">Iniciar sesión</button>
+</form>
+</section>
+<p id="mensaje" role="status"></p>
+<section id="panel" hidden>
+<h2>Control de inventario</h2>
+<button id="recargar">Actualizar catálogo</button>
+<div id="productos"></div>
+<button id="salir" class="salir">Cerrar sesión</button>
+</section>
+</main>
+<footer>Dios en primer lugar que todo</footer>
+<script>
+const db = supabase.createClient(
+"https://dxucbhjehiotcdkgqvlw.supabase.co",
+"sb_publishable_pGf2aCR98soFYrgY-VJFXA_dYbQ-Mqk",
+{auth:{persistSession:false}}
+);
+
+const el = id => document.getElementById(id);
+const mensaje = texto => el("mensaje").textContent = texto;
+
+el("formulario").onsubmit = async e => {
+e.preventDefault();
+mensaje("Verificando acceso...");
+try {
+const {error} = await db.auth.signInWithPassword({
+email:el("correo").value.trim(),
+password:el("clave").value
+});
+el("clave").value="";
+if(error) throw error;
+el("acceso").hidden=true;
+el("panel").hidden=false;
+await cargar();
+}catch(error){
+mensaje("No se pudo iniciar sesión: "+error.message);
+}
+};
+
+async function cargar(){
+mensaje("Cargando productos...");
+el("productos").replaceChildren();
+const {data,error}=await db.from("productos")
+.select("id,nombre,precio,existencias,activo")
+.order("id");
+if(error){
+mensaje(error.message);
+return;
+}
+mensaje("Catálogo cargado");
+for(const p of data){
+const tarjeta=document.createElement("form");
+tarjeta.className="tarjeta";
+tarjeta.innerHTML=`
+<h2></h2>
+<label>Precio en pesos</label>
+<input class="precio" type="number" min="0" step="0.01" required>
+<label>Existencias disponibles</label>
+<input class="stock" type="number" min="0" step="1" required>
+<label><input class="activo" type="checkbox"> Producto activo</label>
+<button type="submit">Guardar cambios</button>
+`;
+tarjeta.querySelector("h2").textContent=p.nombre;
+tarjeta.querySelector(".precio").value=p.precio;
+tarjeta.querySelector(".stock").value=p.existencias;
+tarjeta.querySelector(".activo").checked=p.activo;
+tarjeta.onsubmit=async e=>{
+e.preventDefault();
+const boton=tarjeta.querySelector("button");
+boton.disabled=true;
+try{
+const {data,error}=await db.from("productos")
+.update({
+precio:Number(tarjeta.querySelector(".precio").value),
+existencias:Number(tarjeta.querySelector(".stock").value),
+activo:tarjeta.querySelector(".activo").checked
+})
+.eq("id",p.id)
+.select("id");
+if(error) throw error;
+if(!data || data.length!==1)
+throw new Error("Actualización no autorizada");
+mensaje("Cambios guardados: "+p.nombre);
+}catch(error){
+mensaje("Error: "+error.message);
+}finally{
+boton.disabled=false;
+}
+};
+el("productos").appendChild(tarjeta);
+}
+}
+
+el("recargar").onclick=cargar;
+el("salir").onclick=async()=>{
+const {error}=await db.auth.signOut();
+if(error){
+mensaje(error.message);
+return;
+}
+el("productos").replaceChildren();
+el("panel").hidden=true;
+el("acceso").hidden=false;
+mensaje("Sesión cerrada correctamente");
+};
+</script>
+</body>
+</html>

@@ -151,6 +151,18 @@ color:#800d0d;
 font-size:13px;
 color:#795b40;
 }
+.disponible{
+color:#24752b;
+font-size:14px;
+font-weight:bold;
+margin:8px;
+}
+.agotado{
+color:#a51010;
+font-size:14px;
+font-weight:bold;
+margin:8px;
+}
 footer{
 background:#542710;
 color:#fff4df;
@@ -203,11 +215,19 @@ Realizar mi pedido
 <h2>Nuestros bollos rellenos</h2>
 <p>¡Elige tus sabores favoritos!</p>
 
+<p id="conexion" role="status">
+Consultando disponibilidad...
+</p>
+
 <div class="catalogo" id="catalogo"></div>
+
+<button class="alt" onclick="cargar()">
+Actualizar disponibilidad
+</button>
 
 <p class="nota">
 Imágenes ilustrativas.
-Disponibilidad pendiente de confirmar.
+Existencias consultadas en línea.
 </p>
 
 <button onclick="ir('pedido')">
@@ -239,7 +259,8 @@ Enviar pedido — Próximamente
 </button>
 
 <p class="nota">
-Carrito de prueba. Aún no se envían pedidos.
+Estamos preparando nuestro sistema
+de pedidos en línea.
 </p>
 </section>
 
@@ -265,58 +286,142 @@ Dios en primer lugar que todo
 
 <script>
 
-const productos = [
-{
-nombre:"Bollo hawaiano",
-imagen:"hawaiano.jpg",
-precio:20,
-cantidad:0
-},
-{
-nombre:"Bollo choriqueso",
-imagen:"choriqueso.jpg",
-precio:20,
-cantidad:0
-},
-{
-nombre:"Philadelphia con zarzamora",
-imagen:"zarzamora.jpg",
-precio:20,
-cantidad:0
-},
-{
-nombre:"Jalapeño con queso",
-imagen:"jalapeno.jpg",
-precio:20,
-cantidad:0
+const URL_SUPABASE =
+"https://dxucbhjehiotcdkgqvlw.supabase.co";
+
+const API_KEY =
+"sb_publishable_pGf2aCR98soFYrgY-VJFXA_dYbQ-Mqk";
+
+const imagenes = {
+1:"hawaiano.jpg",
+2:"choriqueso.jpg",
+3:"zarzamora.jpg",
+4:"jalapeño.jpg"
+};
+
+let productos = [];
+let cargando = false;
+
+function escapar(valor){
+const elemento=document.createElement("span");
+elemento.textContent=String(valor);
+return elemento.innerHTML;
 }
-];
 
-function cargar(){
+async function cargar(){
 
-document.getElementById("catalogo").innerHTML =
+if(cargando)return;
+cargando=true;
+
+const estado=document.getElementById("conexion");
+
+estado.textContent="Consultando disponibilidad...";
+
+const anteriores=new Map(
+productos.map(p=>[p.id,p.cantidad])
+);
+
+productos=[];
+document.getElementById("catalogo").innerHTML="";
+actualizar();
+
+try{
+
+const respuesta=await fetch(
+URL_SUPABASE+
+"/rest/v1/productos?select=id,nombre,precio,existencias,activo&activo=eq.true&order=id",
+{
+headers:{apikey:API_KEY},
+cache:"no-store"
+}
+);
+
+if(!respuesta.ok){
+throw new Error("HTTP "+respuesta.status);
+}
+
+const datos=await respuesta.json();
+
+productos=datos.map(p=>({
+id:p.id,
+nombre:p.nombre,
+precio:Number(p.precio),
+existencias:Math.max(0,Number(p.existencias)||0),
+imagen:imagenes[p.id]||"",
+cantidad:Math.min(
+anteriores.get(p.id)||0,
+Math.max(0,Number(p.existencias)||0)
+)
+}));
+
+estado.textContent=
+"Disponibilidad actualizada";
+
+mostrar();
+
+}catch(error){
+
+productos=[];
+document.getElementById("catalogo").innerHTML="";
+actualizar();
+
+estado.textContent=
+"No pudimos consultar el inventario. Intenta nuevamente.";
+
+}finally{
+cargando=false;
+}
+
+}
+
+function mostrar(){
+
+document.getElementById("catalogo").innerHTML=
 productos.map((p,i)=>`
 <div class="producto">
-<img src="${p.imagen}" alt="${p.nombre}" loading="lazy">
-<h3>${p.nombre}</h3>
-<div class="precio">$${p.precio}.00</div>
+${p.imagen?`<img src="${p.imagen}" alt="${escapar(p.nombre)}" loading="lazy">`:""}
+<h3>${escapar(p.nombre)}</h3>
+<div class="precio">$${p.precio.toFixed(2)}</div>
+
+<div class="${p.existencias>0?'disponible':'agotado'}">
+${p.existencias>0
+?p.existencias+" disponibles"
+:"AGOTADO"}
+</div>
+
 <div class="cantidad">
-<button aria-label="Quitar ${p.nombre}"
+
+<button id="menos${i}"
+aria-label="Quitar bollo"
 onclick="cambiar(${i},-1)">−</button>
+
 <span id="cantidad${i}">0</span>
-<button aria-label="Agregar ${p.nombre}"
+
+<button id="mas${i}"
+aria-label="Agregar bollo"
 onclick="cambiar(${i},1)">+</button>
+
 </div>
 </div>
 `).join("");
 
 actualizar();
+
 }
 
 function cambiar(i,n){
-productos[i].cantidad =
-Math.max(0,productos[i].cantidad+n);
+
+const p=productos[i];
+
+if(!p)return;
+
+p.cantidad=Math.min(
+p.existencias,
+Math.max(0,p.cantidad+n)
+);
+
 actualizar();
+
 }
 
 function actualizar(){
@@ -327,25 +432,38 @@ let resumen="";
 
 productos.forEach((p,i)=>{
 
-document.getElementById("cantidad"+i)
-.textContent=p.cantidad;
+const cantidad=document.getElementById("cantidad"+i);
+
+if(cantidad){
+
+cantidad.textContent=p.cantidad;
+
+document.getElementById("menos"+i).disabled=
+p.cantidad===0;
+
+document.getElementById("mas"+i).disabled=
+p.cantidad>=p.existencias;
+
+}
 
 piezas+=p.cantidad;
 total+=p.cantidad*p.precio;
 
 if(p.cantidad>0){
-resumen+=`<p>${p.cantidad} × ${p.nombre}
-<br><b>$${p.cantidad*p.precio}.00</b></p>`;
+
+resumen+=`<p>${p.cantidad} × ${escapar(p.nombre)}
+<br><b>$${(p.cantidad*p.precio).toFixed(2)}</b></p>`;
+
 }
 
 });
 
-document.getElementById("resumen").innerHTML =
-resumen || "Todavía no has seleccionado bollos.";
+document.getElementById("resumen").innerHTML=
+resumen||"Todavía no has seleccionado bollos.";
 
 document.getElementById("piezas").textContent=piezas;
 
-document.getElementById("total").textContent =
+document.getElementById("total").textContent=
 "$"+total.toFixed(2)+" MXN";
 
 }

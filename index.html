@@ -163,6 +163,42 @@ font-size:14px;
 font-weight:bold;
 margin:8px;
 }
+input{
+width:100%;
+padding:14px;
+margin:8px 0;
+border:1px solid #d4a342;
+border-radius:10px;
+font-size:16px;
+background:#fffaf0;
+color:#542710;
+}
+label{
+display:block;
+text-align:left;
+font-weight:bold;
+margin-top:12px;
+}
+#seguridad{
+display:flex;
+justify-content:center;
+margin:18px 0;
+}
+#mensaje{
+white-space:pre-line;
+font-weight:bold;
+overflow-wrap:anywhere;
+}
+#confirmacion{
+background:#edf8ed;
+border:1px solid #24752b;
+border-radius:14px;
+padding:15px;
+margin-top:15px;
+color:#24752b;
+white-space:pre-line;
+overflow-wrap:anywhere;
+}
 footer{
 background:#542710;
 color:#fff4df;
@@ -221,7 +257,8 @@ Consultando disponibilidad...
 
 <div class="catalogo" id="catalogo"></div>
 
-<button class="alt" onclick="cargar()">
+<button id="actualizarInventario"
+class="alt" onclick="cargar()">
 Actualizar disponibilidad
 </button>
 
@@ -250,18 +287,60 @@ Todavía no has seleccionado bollos.
 Seguir eligiendo
 </button>
 
-<button class="alt" onclick="vaciar()">
+<button id="vaciarCarrito"
+class="alt" onclick="vaciar()">
 Vaciar carrito
 </button>
 
-<button disabled>
-Enviar pedido — Próximamente
-</button>
+<h2>Datos de tu pedido</h2>
+
+<form id="formulario">
+
+<label for="cliente">Nombre del cliente</label>
+
+<input id="cliente"
+type="text"
+autocomplete="name"
+placeholder="Escribe tu nombre"
+minlength="2"
+maxlength="100"
+required>
+
+<label for="telefono">Número de teléfono</label>
+
+<input id="telefono"
+type="tel"
+inputmode="numeric"
+autocomplete="tel-national"
+placeholder="10 dígitos"
+pattern="[0-9]{10}"
+maxlength="10"
+required>
+
+<p><b>Forma de pago: al entregar.</b></p>
 
 <p class="nota">
-Estamos preparando nuestro sistema
-de pedidos en línea.
+Tu pedido quedará pendiente de confirmación
+por nuestro establecimiento.
 </p>
+
+<div id="seguridad"></div>
+
+<button id="enviar" type="submit" disabled>
+Enviar mi pedido
+</button>
+
+<p id="mensaje" role="status"></p>
+
+<div id="confirmacion" role="status" hidden></div>
+
+</form>
+
+<p class="nota">
+Tu nombre y teléfono se utilizan
+para gestionar tu pedido.
+</p>
+
 </section>
 
 <section id="avisos">
@@ -292,6 +371,9 @@ const URL_SUPABASE =
 const API_KEY =
 "sb_publishable_pGf2aCR98soFYrgY-VJFXA_dYbQ-Mqk";
 
+const SITE_KEY =
+"0x4AAAAAAGsN1cNOkI7YZPvT";
+
 const imagenes = {
 1:"hawaiano.jpg",
 2:"choriqueso.jpg",
@@ -301,28 +383,82 @@ const imagenes = {
 
 let productos = [];
 let cargando = false;
+let enviando = false;
+let token = "";
+let widget = null;
+let solicitudPendiente = null;
+
+const $ = id => document.getElementById(id);
+
+try{
+solicitudPendiente =
+JSON.parse(localStorage.getItem("doncapilla_pendiente") || "null");
+}catch{
+solicitudPendiente = null;
+}
 
 function escapar(valor){
-const elemento=document.createElement("span");
-elemento.textContent=String(valor);
-return elemento.innerHTML;
+return String(valor).replace(/[&<>"']/g,
+c=>({
+"&":"&amp;",
+"<":"&lt;",
+">":"&gt;",
+'"':"&quot;",
+"'":"&#39;"
+}[c]));
+}
+
+function mensaje(texto){
+$("mensaje").textContent=texto;
+}
+
+function iniciarSeguridad(){
+
+widget=turnstile.render("#seguridad",{
+sitekey:SITE_KEY,
+theme:"light",
+size:"flexible",
+
+callback:function(valor){
+token=valor;
+actualizar();
+},
+
+"expired-callback":function(){
+token="";
+actualizar();
+},
+
+"error-callback":function(){
+token="";
+mensaje("No se pudo realizar la verificación de seguridad. Intenta recargar la página.");
+actualizar();
+}
+
+});
+
+}
+
+function reiniciarSeguridad(){
+token="";
+if(widget!==null && window.turnstile){
+turnstile.reset(widget);
+}
 }
 
 async function cargar(){
 
-if(cargando)return;
+if(cargando || enviando)return;
+
 cargando=true;
 
-const estado=document.getElementById("conexion");
-
-estado.textContent="Consultando disponibilidad...";
+$("conexion").textContent=
+"Consultando disponibilidad...";
 
 const anteriores=new Map(
 productos.map(p=>[p.id,p.cantidad])
 );
 
-productos=[];
-document.getElementById("catalogo").innerHTML="";
 actualizar();
 
 try{
@@ -337,7 +473,7 @@ cache:"no-store"
 );
 
 if(!respuesta.ok){
-throw new Error("HTTP "+respuesta.status);
+throw new Error("Inventario no disponible");
 }
 
 const datos=await respuesta.json();
@@ -350,11 +486,12 @@ existencias:Math.max(0,Number(p.existencias)||0),
 imagen:imagenes[p.id]||"",
 cantidad:Math.min(
 anteriores.get(p.id)||0,
-Math.max(0,Number(p.existencias)||0)
+Math.max(0,Number(p.existencias)||0),
+100
 )
 }));
 
-estado.textContent=
+$("conexion").textContent=
 "Disponibilidad actualizada";
 
 mostrar();
@@ -362,26 +499,33 @@ mostrar();
 }catch(error){
 
 productos=[];
-document.getElementById("catalogo").innerHTML="";
-actualizar();
+$("catalogo").innerHTML="";
 
-estado.textContent=
+$("conexion").textContent=
 "No pudimos consultar el inventario. Intenta nuevamente.";
 
 }finally{
 cargando=false;
+actualizar();
 }
 
 }
 
 function mostrar(){
 
-document.getElementById("catalogo").innerHTML=
+$("catalogo").innerHTML=
 productos.map((p,i)=>`
 <div class="producto">
-${p.imagen?`<img src="${p.imagen}" alt="${escapar(p.nombre)}" loading="lazy">`:""}
+
+${p.imagen?`<img src="${p.imagen}"
+alt="${escapar(p.nombre)}"
+loading="lazy">`:""}
+
 <h3>${escapar(p.nombre)}</h3>
-<div class="precio">$${p.precio.toFixed(2)}</div>
+
+<div class="precio">
+$${p.precio.toFixed(2)}
+</div>
 
 <div class="${p.existencias>0?'disponible':'agotado'}">
 ${p.existencias>0
@@ -411,11 +555,14 @@ actualizar();
 
 function cambiar(i,n){
 
+if(enviando || cargando || solicitudPendiente)return;
+
 const p=productos[i];
 
 if(!p)return;
 
 p.cantidad=Math.min(
+100,
 p.existencias,
 Math.max(0,p.cantidad+n)
 );
@@ -430,19 +577,22 @@ let total=0;
 let piezas=0;
 let resumen="";
 
+const bloqueado=
+enviando || cargando || !!solicitudPendiente;
+
 productos.forEach((p,i)=>{
 
-const cantidad=document.getElementById("cantidad"+i);
+const cantidad=$("cantidad"+i);
 
 if(cantidad){
 
 cantidad.textContent=p.cantidad;
 
-document.getElementById("menos"+i).disabled=
-p.cantidad===0;
+$("menos"+i).disabled=
+bloqueado || p.cantidad===0;
 
-document.getElementById("mas"+i).disabled=
-p.cantidad>=p.existencias;
+$("mas"+i).disabled=
+bloqueado || p.cantidad>=Math.min(p.existencias,100);
 
 }
 
@@ -458,29 +608,234 @@ resumen+=`<p>${p.cantidad} × ${escapar(p.nombre)}
 
 });
 
-document.getElementById("resumen").innerHTML=
+if(solicitudPendiente){
+
+resumen=solicitudPendiente.resumen;
+piezas=solicitudPendiente.piezas;
+total=solicitudPendiente.total;
+
+}
+
+$("resumen").innerHTML=
 resumen||"Todavía no has seleccionado bollos.";
 
-document.getElementById("piezas").textContent=piezas;
+$("piezas").textContent=piezas;
 
-document.getElementById("total").textContent=
+$("total").textContent=
 "$"+total.toFixed(2)+" MXN";
+
+$("vaciarCarrito").disabled=bloqueado;
+
+$("actualizarInventario").disabled=
+enviando || cargando;
+
+$("cliente").disabled=
+enviando || !!solicitudPendiente;
+
+$("telefono").disabled=
+enviando || !!solicitudPendiente;
+
+$("enviar").disabled=
+enviando || cargando || piezas===0 || !token;
+
+$("enviar").textContent=
+enviando?"Enviando pedido...":
+solicitudPendiente?"Reintentar mismo pedido":
+"Enviar mi pedido";
 
 }
 
 function vaciar(){
+
+if(enviando || cargando || solicitudPendiente)return;
+
 productos.forEach(p=>p.cantidad=0);
 actualizar();
+
 }
 
 function ir(id){
-document.getElementById(id)
-.scrollIntoView({behavior:"smooth"});
+$(id).scrollIntoView({behavior:"smooth"});
+}
+
+$("telefono").addEventListener("input",function(){
+this.value=this.value.replace(/\D/g,"").slice(0,10);
+});
+
+$("formulario").addEventListener("submit",async function(e){
+
+e.preventDefault();
+
+if(enviando || cargando || !token)return;
+
+if(!solicitudPendiente){
+
+const cliente=$("cliente").value.trim();
+const telefono=$("telefono").value.trim();
+
+if(cliente.length<2 || cliente.length>100){
+mensaje("Escribe un nombre válido.");
+return;
+}
+
+if(!/^[0-9]{10}$/.test(telefono)){
+mensaje("Escribe un teléfono de 10 dígitos.");
+return;
+}
+
+const seleccion=productos.filter(p=>p.cantidad>0);
+
+if(seleccion.length===0){
+mensaje("Selecciona tus bollos.");
+return;
+}
+
+solicitudPendiente={
+solicitud_id:crypto.randomUUID(),
+cliente,
+telefono,
+productos:seleccion.map(p=>({
+producto_id:p.id,
+cantidad:p.cantidad
+})),
+piezas:seleccion.reduce((a,p)=>a+p.cantidad,0),
+total:seleccion.reduce((a,p)=>a+p.precio*p.cantidad,0),
+resumen:seleccion.map(p=>
+`<p>${p.cantidad} × ${escapar(p.nombre)}</p>`
+).join("")
+};
+
+try{
+
+localStorage.setItem(
+"doncapilla_pendiente",
+JSON.stringify(solicitudPendiente)
+);
+
+}catch{
+
+solicitudPendiente=null;
+mensaje("No se pudo guardar la solicitud de forma segura. Revisa el almacenamiento de tu navegador.");
+return;
+
+}
+
+}
+
+enviando=true;
+
+$("confirmacion").hidden=true;
+
+mensaje("Estamos registrando tu pedido...");
+
+actualizar();
+
+try{
+
+const respuesta=await fetch(
+URL_SUPABASE+"/functions/v1/pedido-seguro",
+{
+method:"POST",
+headers:{
+"Content-Type":"application/json",
+apikey:API_KEY
+},
+body:JSON.stringify({
+cliente:solicitudPendiente.cliente,
+telefono:solicitudPendiente.telefono,
+productos:solicitudPendiente.productos,
+solicitud_id:solicitudPendiente.solicitud_id,
+token:token
+}),
+signal:AbortSignal.timeout(20000)
+}
+);
+
+const datos=await respuesta.json();
+
+if(!respuesta.ok){
+
+if(respuesta.status===403){
+
+mensaje("La verificación de seguridad fue rechazada. Verifica nuevamente para reintentar el mismo pedido.");
+
+}else{
+
+mensaje("No pudimos confirmar el resultado del pedido. Reintenta la misma solicitud o consulta con el establecimiento. No generes otro pedido.");
+
+}
+
+return;
+
+}
+
+if(!datos.codigo ||
+datos.total===undefined ||
+!Number.isFinite(Number(datos.total))){
+
+mensaje("No recibimos una confirmación completa. Consulta con el establecimiento antes de realizar otro pedido.");
+
+return;
+
+}
+
+$("confirmacion").textContent=
+"¡Pedido registrado!\n\n"+
+"Código: "+datos.codigo+"\n"+
+"Total: $"+Number(datos.total).toFixed(2)+" MXN\n"+
+"Estado: "+datos.estado+"\n"+
+"Pago: "+datos.forma_pago+"\n\n"+
+"Guarda tu código de pedido.\n"+
+"Gracias por tu preferencia.";
+
+$("confirmacion").hidden=false;
+
+localStorage.removeItem("doncapilla_pendiente");
+
+solicitudPendiente=null;
+
+productos.forEach(p=>p.cantidad=0);
+
+$("cliente").value="";
+$("telefono").value="";
+
+mensaje("");
+
+}catch(error){
+
+mensaje("No pudimos confirmar el resultado. Tu solicitud se conservó para evitar pedidos duplicados. Reintenta el mismo pedido o consulta con el establecimiento.");
+
+}finally{
+
+enviando=false;
+reiniciarSeguridad();
+actualizar();
+
+if(!solicitudPendiente){
+await cargar();
+}
+
+}
+
+});
+
+if(solicitudPendiente){
+
+$("cliente").value=solicitudPendiente.cliente;
+$("telefono").value=solicitudPendiente.telefono;
+
+mensaje("Tienes una solicitud pendiente de verificar. No realices otro pedido hasta confirmar su resultado.");
+
 }
 
 cargar();
 
 </script>
 
+<script
+src="https://challenges.cloudflare.com/turnstile/v0/api.js?onload=iniciarSeguridad&render=explicit"
+async defer>
+</script>
+
 </body>
-</html>
+  </html>

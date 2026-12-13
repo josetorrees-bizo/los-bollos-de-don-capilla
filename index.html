@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -7,44 +8,50 @@
 
 <style>
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 body{
 margin:0;
 background:#fff4df;
 color:#542710;
 font-family:Arial,sans-serif;
 text-align:center;
+min-height:100dvh;
+display:flex;
+flex-direction:column;
 }
 header{
 background:linear-gradient(145deg,#510000,#a51010,#510000);
 color:#ffe29a;
-padding:24px 12px;
+padding:20px 12px;
 border-bottom:4px solid #d4a342;
 font-family:Georgia,serif;
 text-shadow:2px 3px 4px #310000;
 }
 header strong{
 display:block;
-font-size:58px;
+font-size:48px;
 letter-spacing:5px;
 color:#ffdc73;
 }
 header span{
 display:block;
-font-size:30px;
+font-size:25px;
 font-weight:bold;
 }
 header em{
 display:block;
-font-size:27px;
+font-size:23px;
 }
 main{
+width:100%;
 max-width:650px;
 margin:auto;
-padding:20px;
+padding:16px;
+flex:1;
 }
 .logo{
 width:100%;
-max-width:280px;
+max-width:260px;
 height:auto;
 display:block;
 margin:8px auto 20px;
@@ -53,7 +60,7 @@ box-shadow:0 5px 18px #b28b5055;
 }
 h1{
 font-family:Georgia,serif;
-font-size:34px;
+font-size:32px;
 margin:12px 0;
 }
 h2{
@@ -89,12 +96,25 @@ button:disabled{
 opacity:.5;
 cursor:default;
 }
+.regresar{
+background:transparent;
+color:#800d0d;
+border:1px solid #d4a342;
+text-align:left;
+}
 section{
 background:white;
 border:1px solid #e9d6ae;
 border-radius:18px;
 padding:16px;
-margin:20px 0;
+margin:15px 0;
+}
+.pantalla{
+animation:entrada .25s ease;
+}
+@keyframes entrada{
+from{opacity:.5;transform:translateY(5px)}
+to{opacity:1;transform:translateY(0)}
 }
 .catalogo{
 display:grid;
@@ -130,10 +150,10 @@ margin:auto 0 10px;
 display:flex;
 align-items:center;
 justify-content:center;
-gap:12px;
+gap:8px;
 }
 .cantidad button{
-width:38px;
+width:34px;
 height:38px;
 padding:0;
 font-size:24px;
@@ -183,6 +203,7 @@ margin-top:12px;
 display:flex;
 justify-content:center;
 margin:18px 0;
+min-width:0;
 }
 #mensaje{
 white-space:pre-line;
@@ -202,7 +223,17 @@ overflow-wrap:anywhere;
 footer{
 background:#542710;
 color:#fff4df;
-padding:24px;
+padding:20px;
+font-size:14px;
+}
+@media(max-width:350px){
+main{padding:10px}
+section{padding:10px}
+.catalogo{gap:8px}
+.cantidad{gap:5px}
+}
+@media(prefers-reduced-motion:reduce){
+.pantalla{animation:none}
 }
 </style>
 </head>
@@ -216,6 +247,8 @@ padding:24px;
 </header>
 
 <main>
+
+<div id="inicio" class="pantalla">
 
 <img class="logo"
 src="file_00000000f4d481f9a688f410dc11485e.webp"
@@ -231,23 +264,35 @@ Disfruta el sabor artesanal y la tradición
 de nuestros deliciosos bollos rellenos.</p>
 
 <section>
-<h2>🥖 Nuestras hornadas</h2>
-<p>El sabor de una tradición hecha con amor.</p>
 
 <button onclick="ir('productos')">
-Ver nuestros productos
+🥖 Ver nuestro catálogo
 </button>
 
 <button onclick="ir('pedido')">
-Realizar mi pedido
+🛒 Realizar mi pedido
+<span id="contadorInicio"></span>
 </button>
 
 <button class="alt" onclick="ir('avisos')">
 🔔 Avisos de nuevas hornadas
 </button>
-</section>
 
-<section id="productos">
+<button class="alt" onclick="ir('historia')">
+📖 Nuestra historia
+</button>
+
+</section>
+</div>
+
+<div id="productos" class="pantalla" hidden>
+
+<button class="regresar" onclick="ir('inicio')">
+← Regresar al inicio
+</button>
+
+<section>
+
 <h2>Nuestros bollos rellenos</h2>
 <p>¡Elige tus sabores favoritos!</p>
 
@@ -269,10 +314,20 @@ Existencias consultadas en línea.
 
 <button onclick="ir('pedido')">
 🛒 Ver mi pedido
+<span id="contadorCatalogo"></span>
 </button>
-</section>
 
-<section id="pedido">
+</section>
+</div>
+
+<div id="pedido" class="pantalla" hidden>
+
+<button class="regresar" onclick="ir('inicio')">
+← Regresar al inicio
+</button>
+
+<section>
+
 <h2>🛒 Mi pedido</h2>
 
 <div id="resumen">
@@ -342,18 +397,56 @@ para gestionar tu pedido.
 </p>
 
 </section>
+</div>
 
-<section id="avisos">
+<div id="avisos" class="pantalla" hidden>
+
+<button class="regresar" onclick="ir('inicio')">
+← Regresar al inicio
+</button>
+
+<section>
 <h2>🔔 Nuevas hornadas</h2>
 <p>Próximamente podrás recibir avisos
 cuando tengamos bollos recién horneados.</p>
+
+<button onclick="ir('productos')">
+Ver nuestro catálogo
+</button>
 </section>
 
+</div>
+
+<div id="historia" class="pantalla" hidden>
+
+<button class="regresar" onclick="ir('inicio')">
+← Regresar al inicio
+</button>
+
 <section>
+
+<img class="logo"
+src="file_00000000f4d481f9a688f410dc11485e.webp"
+alt="Los Bollos de Don Capilla">
+
 <h2>Nuestra historia</h2>
+
+<div class="gold">DESDE 1990</div>
+
 <p>Desde 1990, compartiendo sabor,
 tradición y amor por la panadería artesanal.</p>
+
+<p>Gracias por formar parte de nuestra familia
+y permitirnos compartir nuestros bollos contigo.</p>
+
+<h2>Dios en primer lugar que todo</h2>
+
+<button onclick="ir('productos')">
+Conoce nuestros productos
+</button>
+
 </section>
+</div>
 
 </main>
 
@@ -381,20 +474,29 @@ const imagenes = {
 4:"jalapeno.jpg"
 };
 
-let productos = [];
-let cargando = false;
-let enviando = false;
-let token = "";
-let widget = null;
-let solicitudPendiente = null;
+const pantallas=[
+"inicio",
+"productos",
+"pedido",
+"avisos",
+"historia"
+];
 
-const $ = id => document.getElementById(id);
+let pantallaActual="inicio";
+let productos=[];
+let cargando=false;
+let enviando=false;
+let token="";
+let widget=null;
+let solicitudPendiente=null;
+
+const $=id=>document.getElementById(id);
 
 try{
-solicitudPendiente =
-JSON.parse(localStorage.getItem("doncapilla_pendiente") || "null");
+solicitudPendiente=
+JSON.parse(localStorage.getItem("doncapilla_pendiente")||"null");
 }catch{
-solicitudPendiente = null;
+solicitudPendiente=null;
 }
 
 function escapar(valor){
@@ -412,10 +514,60 @@ function mensaje(texto){
 $("mensaje").textContent=texto;
 }
 
+function mostrarPantalla(id){
+
+if(!pantallas.includes(id)){
+id="inicio";
+}
+
+pantallas.forEach(nombre=>{
+$(nombre).hidden=nombre!==id;
+});
+
+pantallaActual=id;
+
+window.scrollTo(0,0);
+
+if(id==="pedido"){
+iniciarSeguridad();
+}
+
+actualizar();
+
+}
+
+function ir(id){
+
+if(!pantallas.includes(id))return;
+
+if(location.hash!=="#"+id){
+history.pushState(null,"","#"+id);
+}
+
+mostrarPantalla(id);
+
+}
+
+window.addEventListener("popstate",()=>{
+mostrarPantalla(location.hash.slice(1)||"inicio");
+});
+
+window.addEventListener("hashchange",()=>{
+mostrarPantalla(location.hash.slice(1)||"inicio");
+});
+
 function iniciarSeguridad(){
 
+if(pantallaActual!=="pedido")return;
+if(widget!==null)return;
+if(!window.turnstile)return;
+
+try{
+
 widget=turnstile.render("#seguridad",{
+
 sitekey:SITE_KEY,
+action:"pedido",
 theme:"light",
 size:"flexible",
 
@@ -437,18 +589,33 @@ actualizar();
 
 });
 
+}catch{
+token="";
+mensaje("No se pudo iniciar la verificación de seguridad.");
+actualizar();
+}
+
 }
 
 function reiniciarSeguridad(){
+
 token="";
+
 if(widget!==null && window.turnstile){
+
+try{
 turnstile.reset(widget);
+}catch{
+mensaje("Recarga la página para verificar nuevamente.");
 }
+
+}
+
 }
 
 async function cargar(){
 
-if(cargando || enviando)return;
+if(cargando||enviando)return;
 
 cargando=true;
 
@@ -505,8 +672,10 @@ $("conexion").textContent=
 "No pudimos consultar el inventario. Intenta nuevamente.";
 
 }finally{
+
 cargando=false;
 actualizar();
+
 }
 
 }
@@ -555,7 +724,7 @@ actualizar();
 
 function cambiar(i,n){
 
-if(enviando || cargando || solicitudPendiente)return;
+if(enviando||cargando||solicitudPendiente)return;
 
 const p=productos[i];
 
@@ -578,7 +747,7 @@ let piezas=0;
 let resumen="";
 
 const bloqueado=
-enviando || cargando || !!solicitudPendiente;
+enviando||cargando||!!solicitudPendiente;
 
 productos.forEach((p,i)=>{
 
@@ -589,10 +758,10 @@ if(cantidad){
 cantidad.textContent=p.cantidad;
 
 $("menos"+i).disabled=
-bloqueado || p.cantidad===0;
+bloqueado||p.cantidad===0;
 
 $("mas"+i).disabled=
-bloqueado || p.cantidad>=Math.min(p.existencias,100);
+bloqueado||p.cantidad>=Math.min(p.existencias,100);
 
 }
 
@@ -610,7 +779,15 @@ resumen+=`<p>${p.cantidad} × ${escapar(p.nombre)}
 
 if(solicitudPendiente){
 
-resumen=solicitudPendiente.resumen;
+resumen=solicitudPendiente.productos.map(p=>
+`<p>${escapar(p.cantidad)} × ${
+escapar(
+productos.find(x=>x.id===p.producto_id)?.nombre
+||"Bollo"
+)
+}</p>`
+).join("");
+
 piezas=solicitudPendiente.piezas;
 total=solicitudPendiente.total;
 
@@ -624,19 +801,25 @@ $("piezas").textContent=piezas;
 $("total").textContent=
 "$"+total.toFixed(2)+" MXN";
 
+$("contadorInicio").textContent=
+piezas>0?" ("+piezas+")":"";
+
+$("contadorCatalogo").textContent=
+piezas>0?" ("+piezas+")":"";
+
 $("vaciarCarrito").disabled=bloqueado;
 
 $("actualizarInventario").disabled=
-enviando || cargando;
+enviando||cargando;
 
 $("cliente").disabled=
-enviando || !!solicitudPendiente;
+enviando||!!solicitudPendiente;
 
 $("telefono").disabled=
-enviando || !!solicitudPendiente;
+enviando||!!solicitudPendiente;
 
 $("enviar").disabled=
-enviando || cargando || piezas===0 || !token;
+enviando||cargando||piezas===0||!token;
 
 $("enviar").textContent=
 enviando?"Enviando pedido...":
@@ -647,62 +830,75 @@ solicitudPendiente?"Reintentar mismo pedido":
 
 function vaciar(){
 
-if(enviando || cargando || solicitudPendiente)return;
+if(enviando||cargando||solicitudPendiente)return;
 
 productos.forEach(p=>p.cantidad=0);
 actualizar();
 
 }
 
-function ir(id){
-$(id).scrollIntoView({behavior:"smooth"});
-}
-
 $("telefono").addEventListener("input",function(){
+
 this.value=this.value.replace(/\D/g,"").slice(0,10);
+
 });
 
 $("formulario").addEventListener("submit",async function(e){
 
 e.preventDefault();
 
-if(enviando || cargando || !token)return;
+if(enviando||cargando||!token)return;
 
 if(!solicitudPendiente){
 
 const cliente=$("cliente").value.trim();
 const telefono=$("telefono").value.trim();
 
-if(cliente.length<2 || cliente.length>100){
+if(cliente.length<2||cliente.length>100){
+
 mensaje("Escribe un nombre válido.");
 return;
+
 }
 
 if(!/^[0-9]{10}$/.test(telefono)){
+
 mensaje("Escribe un teléfono de 10 dígitos.");
 return;
+
 }
 
 const seleccion=productos.filter(p=>p.cantidad>0);
 
 if(seleccion.length===0){
+
 mensaje("Selecciona tus bollos.");
 return;
+
 }
 
 solicitudPendiente={
+
 solicitud_id:crypto.randomUUID(),
+
 cliente,
 telefono,
+
 productos:seleccion.map(p=>({
 producto_id:p.id,
 cantidad:p.cantidad
 })),
+
 piezas:seleccion.reduce((a,p)=>a+p.cantidad,0),
-total:seleccion.reduce((a,p)=>a+p.precio*p.cantidad,0),
+
+total:seleccion.reduce(
+(a,p)=>a+p.precio*p.cantidad,0
+),
+
 resumen:seleccion.map(p=>
 `<p>${p.cantidad} × ${escapar(p.nombre)}</p>`
 ).join("")
+
 };
 
 try{
@@ -715,7 +911,9 @@ JSON.stringify(solicitudPendiente)
 }catch{
 
 solicitudPendiente=null;
+
 mensaje("No se pudo guardar la solicitud de forma segura. Revisa el almacenamiento de tu navegador.");
+
 return;
 
 }
@@ -736,18 +934,24 @@ const respuesta=await fetch(
 URL_SUPABASE+"/functions/v1/pedido-seguro",
 {
 method:"POST",
+
 headers:{
 "Content-Type":"application/json",
 apikey:API_KEY
 },
+
 body:JSON.stringify({
+
 cliente:solicitudPendiente.cliente,
 telefono:solicitudPendiente.telefono,
 productos:solicitudPendiente.productos,
 solicitud_id:solicitudPendiente.solicitud_id,
 token:token
+
 }),
+
 signal:AbortSignal.timeout(20000)
+
 }
 );
 
@@ -769,8 +973,8 @@ return;
 
 }
 
-if(!datos.codigo ||
-datos.total===undefined ||
+if(!datos.codigo||
+datos.total===undefined||
 !Number.isFinite(Number(datos.total))){
 
 mensaje("No recibimos una confirmación completa. Consulta con el establecimiento antes de realizar otro pedido.");
@@ -780,6 +984,7 @@ return;
 }
 
 $("confirmacion").textContent=
+
 "¡Pedido registrado!\n\n"+
 "Código: "+datos.codigo+"\n"+
 "Total: $"+Number(datos.total).toFixed(2)+" MXN\n"+
@@ -808,11 +1013,15 @@ mensaje("No pudimos confirmar el resultado. Tu solicitud se conservó para evita
 }finally{
 
 enviando=false;
+
 reiniciarSeguridad();
+
 actualizar();
 
 if(!solicitudPendiente){
+
 await cargar();
+
 }
 
 }
@@ -828,6 +1037,8 @@ mensaje("Tienes una solicitud pendiente de verificar. No realices otro pedido ha
 
 }
 
+mostrarPantalla(location.hash.slice(1)||"inicio");
+
 cargar();
 
 </script>
@@ -838,4 +1049,4 @@ async defer>
 </script>
 
 </body>
-  </html>
+</html>

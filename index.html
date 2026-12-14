@@ -1,11 +1,10 @@
-
+ 
 <!DOCTYPE html>
 <html lang="es">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Los Bollos de Don Capilla</title>
-
 <style>
 *{box-sizing:border-box}
 [hidden]{display:none!important}
@@ -199,13 +198,13 @@ text-align:left;
 font-weight:bold;
 margin-top:12px;
 }
-#seguridad{
+#seguridad,#seguridadAvisos{
 display:flex;
 justify-content:center;
 margin:18px 0;
 min-width:0;
 }
-#mensaje{
+#mensaje,#mensajeAvisos{
 white-space:pre-line;
 font-weight:bold;
 overflow-wrap:anywhere;
@@ -219,6 +218,17 @@ margin-top:15px;
 color:#24752b;
 white-space:pre-line;
 overflow-wrap:anywhere;
+}
+#estadoAvisos{
+background:#fffaf0;
+border:1px solid #d4a342;
+border-radius:12px;
+padding:12px;
+font-weight:bold;
+}
+.campana{
+font-size:60px;
+margin:10px;
 }
 footer{
 background:#542710;
@@ -237,7 +247,6 @@ section{padding:10px}
 }
 </style>
 </head>
-
 <body>
 
 <header>
@@ -406,15 +415,48 @@ para gestionar tu pedido.
 </button>
 
 <section>
-<h2>🔔 Nuevas hornadas</h2>
-<p>Próximamente podrás recibir avisos
-cuando tengamos bollos recién horneados.</p>
+
+<div class="campana">🔔</div>
+
+<h2>Nuevas hornadas</h2>
+
+<p><b>¡No te quedes sin tus bollos favoritos!</b></p>
+
+<p>Recibe un aviso cuando tengamos
+bollos recién horneados.</p>
+
+<div id="estadoAvisos" role="status">
+Consultando servicio de notificaciones...
+</div>
+
+<div id="seguridadAvisos"></div>
+
+<button id="activarAvisos"
+onclick="gestionarAvisos('activar')" disabled>
+🔔 Activar notificaciones
+</button>
+
+<button id="desactivarAvisos"
+class="alt"
+onclick="gestionarAvisos('desactivar')" disabled>
+Desactivar notificaciones
+</button>
+
+<p id="mensajeAvisos" role="status"></p>
+
+<p class="nota">
+Al activar los avisos autorizas el registro
+del identificador de este dispositivo
+para recibir notificaciones de nuevas hornadas.
+No necesitas proporcionar tu nombre ni teléfono.
+Puedes desactivar los avisos cuando quieras.
+</p>
 
 <button onclick="ir('productos')">
 Ver nuestro catálogo
 </button>
-</section>
 
+</section>
 </div>
 
 <div id="historia" class="pantalla" hidden>
@@ -490,7 +532,43 @@ let token="";
 let widget=null;
 let solicitudPendiente=null;
 
+let tokenAvisos="";
+let widgetAvisos=null;
+let procesandoAvisos=false;
+let moduloAvisosListo=false;
+let falloModuloAvisos=false;
+
+const CLAVE_ESTADO_AVISOS=
+"doncapilla_avisos_confirmados";
+
+const CLAVE_TOKEN_AVISOS=
+"doncapilla_token_notificaciones";
+
 const $=id=>document.getElementById(id);
+
+function leerLocal(clave){
+try{
+return localStorage.getItem(clave);
+}catch{
+return null;
+}
+}
+
+function guardarLocal(clave,valor){
+try{
+localStorage.setItem(clave,valor);
+}catch{}
+}
+
+function quitarLocal(clave){
+try{
+localStorage.removeItem(clave);
+}catch{}
+}
+
+let avisosConfirmados=
+leerLocal(CLAVE_ESTADO_AVISOS)==="si" &&
+!!leerLocal(CLAVE_TOKEN_AVISOS);
 
 try{
 solicitudPendiente=
@@ -514,6 +592,10 @@ function mensaje(texto){
 $("mensaje").textContent=texto;
 }
 
+function mensajeAvisos(texto){
+$("mensajeAvisos").textContent=texto;
+}
+
 function mostrarPantalla(id){
 
 if(!pantallas.includes(id)){
@@ -530,6 +612,11 @@ window.scrollTo(0,0);
 
 if(id==="pedido"){
 iniciarSeguridad();
+}
+
+if(id==="avisos"){
+iniciarSeguridadAvisos();
+actualizarAvisos();
 }
 
 actualizar();
@@ -612,6 +699,238 @@ mensaje("Recarga la página para verificar nuevamente.");
 }
 
 }
+
+function iniciarSeguridadAvisos(){
+
+if(pantallaActual!=="avisos")return;
+if(widgetAvisos!==null)return;
+if(!window.turnstile)return;
+
+try{
+
+widgetAvisos=turnstile.render(
+"#seguridadAvisos",{
+
+sitekey:SITE_KEY,
+action:"notificaciones",
+theme:"light",
+size:"flexible",
+
+callback:function(valor){
+tokenAvisos=valor;
+actualizarAvisos();
+},
+
+"expired-callback":function(){
+tokenAvisos="";
+actualizarAvisos();
+},
+
+"error-callback":function(){
+tokenAvisos="";
+mensajeAvisos(
+"No se pudo completar la verificación. Recarga la página."
+);
+actualizarAvisos();
+}
+
+});
+
+}catch{
+tokenAvisos="";
+mensajeAvisos(
+"No se pudo iniciar la verificación de avisos."
+);
+actualizarAvisos();
+}
+
+}
+
+function iniciarVerificaciones(){
+iniciarSeguridad();
+iniciarSeguridadAvisos();
+}
+
+function reiniciarSeguridadAvisos(){
+
+tokenAvisos="";
+
+if(widgetAvisos!==null && window.turnstile){
+
+try{
+turnstile.reset(widgetAvisos);
+}catch{
+mensajeAvisos(
+"Recarga la página para verificar nuevamente."
+);
+}
+
+}
+
+actualizarAvisos();
+
+}
+
+function actualizarAvisos(){
+
+const compatible=
+window.isSecureContext &&
+"Notification" in window &&
+"serviceWorker" in navigator;
+
+const permiso=compatible
+?Notification.permission
+:"no-disponible";
+
+const tieneToken=
+!!leerLocal(CLAVE_TOKEN_AVISOS);
+
+const disponible=
+compatible &&
+moduloAvisosListo &&
+!!tokenAvisos &&
+!procesandoAvisos;
+
+$("activarAvisos").disabled=
+!disponible || permiso==="denied";
+
+$("desactivarAvisos").disabled=
+!disponible ||
+(!tieneToken && permiso!=="granted");
+
+if(procesandoAvisos){
+
+$("estadoAvisos").textContent=
+"Actualizando tu registro...";
+
+}else if(falloModuloAvisos){
+
+$("estadoAvisos").textContent=
+"No se pudo cargar el servicio de avisos.";
+
+}else if(!compatible){
+
+$("estadoAvisos").textContent=
+"Este navegador no admite notificaciones.";
+
+}else if(!moduloAvisosListo){
+
+$("estadoAvisos").textContent=
+"Cargando servicio de notificaciones...";
+
+}else if(permiso==="denied"){
+
+$("estadoAvisos").textContent=
+"Notificaciones bloqueadas en el navegador.";
+
+}else if(
+avisosConfirmados &&
+tieneToken &&
+permiso==="granted"
+){
+
+$("estadoAvisos").textContent=
+"🔔 Último registro confirmado: activado.";
+
+}else if(tieneToken){
+
+$("estadoAvisos").textContent=
+"Registro pendiente de confirmar.";
+
+}else{
+
+$("estadoAvisos").textContent=
+"Sin registro confirmado en este dispositivo.";
+
+}
+
+}
+
+async function gestionarAvisos(accion){
+
+if(procesandoAvisos ||
+!tokenAvisos ||
+!moduloAvisosListo)return;
+
+if(!["activar","desactivar"].includes(accion))return;
+
+const captcha=tokenAvisos;
+
+procesandoAvisos=true;
+tokenAvisos="";
+
+mensajeAvisos("");
+actualizarAvisos();
+
+try{
+
+if(accion==="activar"){
+
+avisosConfirmados=false;
+quitarLocal(CLAVE_ESTADO_AVISOS);
+
+const resultado=
+await window.activarNotificaciones(captcha);
+
+if(!resultado){
+throw new Error(
+"No se confirmó la activación."
+);
+}
+
+avisosConfirmados=true;
+
+guardarLocal(
+CLAVE_ESTADO_AVISOS,"si"
+);
+
+mensajeAvisos(
+"¡Notificaciones activadas correctamente!\n"+
+"Tu dispositivo quedó registrado para recibir avisos de nuevas hornadas."
+);
+
+}else{
+
+const resultado=
+await window.desactivarNotificaciones(captcha);
+
+if(resultado!==true){
+throw new Error(
+"No se confirmó la desactivación."
+);
+}
+
+avisosConfirmados=false;
+
+quitarLocal(CLAVE_ESTADO_AVISOS);
+
+mensajeAvisos(
+"Notificaciones desactivadas correctamente."
+);
+
+}
+
+}catch(error){
+
+mensajeAvisos(
+error instanceof Error
+?error.message
+:"No se pudo actualizar el registro. Intenta nuevamente."
+);
+
+}finally{
+
+procesandoAvisos=false;
+
+reiniciarSeguridadAvisos();
+
+actualizarAvisos();
+
+}
+
+}
+
+window.addEventListener("focus",actualizarAvisos);
 
 async function cargar(){
 
@@ -1041,10 +1360,30 @@ mostrarPantalla(location.hash.slice(1)||"inicio");
 
 cargar();
 
+import("./notificaciones.js?v=2")
+.then(()=>{
+
+moduloAvisosListo=
+typeof window.activarNotificaciones==="function" &&
+typeof window.desactivarNotificaciones==="function";
+
+falloModuloAvisos=!moduloAvisosListo;
+
+actualizarAvisos();
+
+})
+.catch(()=>{
+
+falloModuloAvisos=true;
+
+actualizarAvisos();
+
+});
+
 </script>
 
 <script
-src="https://challenges.cloudflare.com/turnstile/v0/api.js?onload=iniciarSeguridad&render=explicit"
+src="https://challenges.cloudflare.com/turnstile/v0/api.js?onload=iniciarVerificaciones&render=explicit"
 async defer>
 </script>
 

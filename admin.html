@@ -4,7 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Administración | Don Capilla</title>
+
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="hornadas.js?v=1"></script>
+
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#f8f0e3;color:#49301d;font-family:Arial,sans-serif}
@@ -26,10 +29,13 @@ input[type=checkbox]{width:auto}
 .total{font-size:22px;font-weight:bold}
 .numero{font-size:25px;font-weight:bold;color:#800d0d}
 .pago{background:#f8f0e3;padding:10px;border-radius:8px}
+.modalidad{background:#e7efe4;padding:12px;border-radius:8px;font-weight:bold}
+.anticipado{background:#f3e3c5}
 footer{text-align:center;padding:20px}
 [hidden]{display:none!important}
 </style>
 </head>
+
 <body>
 
 <header>
@@ -42,12 +48,17 @@ footer{text-align:center;padding:20px}
 
 <section id="acceso" class="tarjeta">
 <h2>Acceso privado</h2>
+
 <form id="formulario">
-<label>Correo electrónico</label>
+
+<label for="correo">Correo electrónico</label>
 <input id="correo" type="email" required autocomplete="username">
-<label>Contraseña</label>
+
+<label for="clave">Contraseña</label>
 <input id="clave" type="password" required autocomplete="current-password">
+
 <button type="submit">Iniciar sesión</button>
+
 </form>
 </section>
 
@@ -56,28 +67,50 @@ footer{text-align:center;padding:20px}
 <section id="panel" hidden>
 
 <button id="verPedidos">Administrar pedidos</button>
+
 <button id="verInventario">Control de inventario</button>
 
+<button id="verHornadas">Programar y administrar hornadas</button>
+
 <section id="zonaPedidos">
+
 <h2>Pedidos de clientes</h2>
+
 <button id="recargarPedidos">Actualizar pedidos</button>
+
 <div id="pedidos"></div>
+
 </section>
 
 <section id="zonaInventario" hidden>
+
 <h2>Control de inventario</h2>
+
+<p>Existencias para venta inmediata.</p>
+
 <button id="recargar">Actualizar catálogo</button>
+
 <div id="productos"></div>
+
+</section>
+
+<section id="zonaHornadas" hidden>
+
+<div id="hornadas"></div>
+
 </section>
 
 <button id="salir" class="salir">Cerrar sesión</button>
 
 </section>
+
 </main>
 
 <footer>Dios en primer lugar que todo</footer>
 
 <script>
+
+"use strict";
 
 const db=supabase.createClient(
 "https://dxucbhjehiotcdkgqvlw.supabase.co",
@@ -98,14 +131,88 @@ style:"currency",
 currency:"MXN"
 });
 
+const zonaHoraria="America/Mexico_City";
+
 let activo=false;
 let sesion=0;
+let vista="pedidos";
+let revisionVista=0;
+
+function fechaEntrega(fecha){
+
+if(!fecha)return "Sin fecha";
+
+return new Date(
+fecha+"T12:00:00-06:00"
+).toLocaleDateString("es-MX",{
+timeZone:zonaHoraria,
+dateStyle:"long"
+});
+
+}
+
+function limpiarHornadas(){
+
+if(typeof Hornadas!=="undefined"){
+
+Hornadas.limpiar();
+
+}
+
+}
+
+function limpiarPanel(){
+
+limpiarHornadas();
+
+el("productos").replaceChildren();
+el("pedidos").replaceChildren();
+el("hornadas").replaceChildren();
+
+}
+
+function seleccionarVista(nombre){
+
+if(!activo)return false;
+
+revisionVista++;
+
+vista=nombre;
+
+el("zonaPedidos").hidden=
+nombre!=="pedidos";
+
+el("zonaInventario").hidden=
+nombre!=="inventario";
+
+el("zonaHornadas").hidden=
+nombre!=="hornadas";
+
+if(nombre!=="hornadas"){
+
+limpiarHornadas();
+
+}
+
+return true;
+
+}
+
+function vigente(turno,revision,nombre){
+
+return activo &&
+turno===sesion &&
+revision===revisionVista &&
+vista===nombre;
+
+}
 
 el("formulario").onsubmit=async e=>{
 
 e.preventDefault();
 
 const boton=e.target.querySelector("button");
+
 boton.disabled=true;
 
 mensaje("Verificando acceso...");
@@ -113,8 +220,11 @@ mensaje("Verificando acceso...");
 try{
 
 const {data,error}=await db.auth.signInWithPassword({
+
 email:el("correo").value.trim(),
+
 password:el("clave").value
+
 });
 
 el("clave").value="";
@@ -122,14 +232,21 @@ el("clave").value="";
 if(error)throw error;
 
 if(data.user?.id!==ADMIN){
+
 await db.auth.signOut();
+
 throw new Error("Acceso no autorizado");
+
 }
 
 activo=true;
+
 sesion++;
 
+limpiarPanel();
+
 el("acceso").hidden=true;
+
 el("panel").hidden=false;
 
 await mostrarPedidos();
@@ -148,10 +265,7 @@ boton.disabled=false;
 
 async function mostrarPedidos(){
 
-if(!activo)return;
-
-el("zonaPedidos").hidden=false;
-el("zonaInventario").hidden=true;
+if(!seleccionarVista("pedidos"))return;
 
 await cargarPedidos();
 
@@ -159,20 +273,55 @@ await cargarPedidos();
 
 async function mostrarInventario(){
 
-if(!activo)return;
-
-el("zonaPedidos").hidden=true;
-el("zonaInventario").hidden=false;
+if(!seleccionarVista("inventario"))return;
 
 await cargar();
 
 }
 
-async function cargarPedidos(){
+async function mostrarHornadas(){
 
-if(!activo)return;
+if(!seleccionarVista("hornadas"))return;
+
+if(typeof Hornadas==="undefined"){
+
+mensaje(
+"No se pudo cargar el módulo de hornadas. Actualiza la página."
+);
+
+return;
+
+}
 
 const turno=sesion;
+
+const revision=revisionVista;
+
+Hornadas.iniciar({
+
+db:db,
+
+contenedor:el("hornadas"),
+
+mensaje:mensaje,
+
+autorizado:()=>vigente(
+turno,revision,"hornadas"
+)
+
+});
+
+await Hornadas.cargar();
+
+}
+
+async function cargarPedidos(){
+
+if(!activo||vista!=="pedidos")return;
+
+const turno=sesion;
+
+const revision=revisionVista;
 
 mensaje("Cargando pedidos...");
 
@@ -181,13 +330,16 @@ el("pedidos").replaceChildren();
 try{
 
 const {data,error}=await db.from("pedidos")
-.select("id,codigo,cliente,telefono,total,estado,fecha,detalle_pedidos(producto_id,cantidad,precio_unitario,productos(nombre))")
+
+.select("id,codigo,cliente,telefono,total,estado,fecha,modalidad,fecha_entrega,hornada_id,detalle_pedidos(producto_id,cantidad,precio_unitario,productos(nombre))")
+
 .order("fecha",{ascending:false})
+
 .limit(100);
 
 if(error)throw error;
 
-if(!activo||turno!==sesion)return;
+if(!vigente(turno,revision,"pedidos"))return;
 
 el("pedidos").replaceChildren();
 
@@ -206,20 +358,36 @@ for(const p of data){
 
 const codigo=p.codigo||p.id.slice(0,8);
 
+const anticipado=p.modalidad==="anticipado";
+
 const tarjeta=document.createElement("article");
 
 tarjeta.className="tarjeta";
 
 tarjeta.innerHTML=`
+
 <p class="numero"></p>
+
 <h2 class="cliente"></h2>
+
 <p class="telefono"></p>
+
 <p class="fecha"></p>
+
+<p class="modalidad"></p>
+
+<p class="entrega" hidden></p>
+
 <p class="estado"></p>
+
 <div class="detalle"></div>
+
 <p class="total"></p>
+
 <p class="pago">Forma de pago: Al entregar</p>
+
 <div class="acciones"></div>
+
 `;
 
 tarjeta.querySelector(".numero").textContent=
@@ -232,7 +400,28 @@ tarjeta.querySelector(".telefono").textContent=
 "Teléfono: "+p.telefono;
 
 tarjeta.querySelector(".fecha").textContent=
-new Date(p.fecha).toLocaleString("es-MX");
+"Registrado: "+new Date(p.fecha).toLocaleString(
+"es-MX",{timeZone:zonaHoraria}
+);
+
+const modalidad=tarjeta.querySelector(".modalidad");
+
+modalidad.textContent=anticipado
+?"Pedido anticipado"
+:"Venta inmediata";
+
+if(anticipado){
+
+modalidad.classList.add("anticipado");
+
+const entrega=tarjeta.querySelector(".entrega");
+
+entrega.hidden=false;
+
+entrega.textContent=
+"Fecha de entrega: "+fechaEntrega(p.fecha_entrega);
+
+}
 
 tarjeta.querySelector(".estado").textContent=
 "Estado: "+p.estado;
@@ -269,6 +458,11 @@ if(/^\d{10}$/.test(telefono)&&
 const texto="Hola, "+p.cliente+
 ". Te saludamos de Los Bollos de Don Capilla.\n\n"+
 "Pedido: "+codigo+
+"\nModalidad: "+(anticipado
+?"Anticipado":"Inmediato")+
+(anticipado
+?"\nFecha de entrega: "+fechaEntrega(p.fecha_entrega)
+:"")+
 "\n\n"+resumen.join("\n")+
 "\n\nTotal: "+dinero(p.total)+
 "\nForma de pago: Al entregar."+
@@ -335,7 +529,7 @@ mensaje("Pedidos actualizados");
 
 }catch(error){
 
-if(activo&&turno===sesion){
+if(vigente(turno,revision,"pedidos")){
 
 mensaje("Error al cargar pedidos: "+error.message);
 
@@ -347,15 +541,19 @@ mensaje("Error al cargar pedidos: "+error.message);
 
 async function cambiarPedido(id,funcion,tarjeta){
 
-if(!activo)return;
+if(!activo||vista!=="pedidos")return;
+
+if(!["confirmar_pedido","cancelar_pedido"].includes(funcion))return;
 
 const pregunta=funcion==="cancelar_pedido"
-?"¿Cancelar este pedido y devolver los bollos al inventario?"
+?"¿Cancelar este pedido y devolver los bollos a su inventario correspondiente?"
 :"¿El cliente ya confirmó su pedido por WhatsApp?";
 
 if(!window.confirm(pregunta))return;
 
 const turno=sesion;
+
+const revision=revisionVista;
 
 const botones=tarjeta.querySelectorAll("button");
 
@@ -364,18 +562,26 @@ botones.forEach(b=>b.disabled=true);
 try{
 
 const {error}=await db.rpc(funcion,{
+
 p_pedido_id:id
+
 });
 
 if(error)throw error;
 
 if(!activo||turno!==sesion)return;
 
+if(vista!=="inventario"){
+
 el("productos").replaceChildren();
+
+}
+
+if(!vigente(turno,revision,"pedidos"))return;
 
 await cargarPedidos();
 
-if(!activo||turno!==sesion)return;
+if(!vigente(turno,revision,"pedidos"))return;
 
 mensaje(funcion==="cancelar_pedido"
 ?"Pedido cancelado. Inventario recuperado."
@@ -383,7 +589,7 @@ mensaje(funcion==="cancelar_pedido"
 
 }catch(error){
 
-if(activo&&turno===sesion){
+if(vigente(turno,revision,"pedidos")){
 
 mensaje("Error: "+error.message);
 
@@ -399,9 +605,11 @@ botones.forEach(b=>b.disabled=false);
 
 async function cargar(){
 
-if(!activo)return;
+if(!activo||vista!=="inventario")return;
 
 const turno=sesion;
+
+const revision=revisionVista;
 
 mensaje("Cargando productos...");
 
@@ -410,12 +618,14 @@ el("productos").replaceChildren();
 try{
 
 const {data,error}=await db.from("productos")
+
 .select("id,nombre,precio,existencias,activo")
+
 .order("id");
 
 if(error)throw error;
 
-if(!activo||turno!==sesion)return;
+if(!vigente(turno,revision,"inventario"))return;
 
 el("productos").replaceChildren();
 
@@ -426,13 +636,21 @@ const tarjeta=document.createElement("form");
 tarjeta.className="tarjeta";
 
 tarjeta.innerHTML=`
+
 <h2></h2>
+
 <label>Precio en pesos</label>
+
 <input class="precio" type="number" min="0.01" step="0.01" required>
+
 <label>Existencias disponibles</label>
+
 <input class="stock" type="number" min="0" step="1" required>
+
 <label><input class="activo" type="checkbox"> Producto activo</label>
+
 <button type="submit">Guardar cambios</button>
+
 `;
 
 tarjeta.querySelector("h2").textContent=p.nombre;
@@ -447,7 +665,7 @@ tarjeta.onsubmit=async e=>{
 
 e.preventDefault();
 
-if(!activo||turno!==sesion)return;
+if(!vigente(turno,revision,"inventario"))return;
 
 const boton=tarjeta.querySelector("button");
 
@@ -455,20 +673,42 @@ boton.disabled=true;
 
 try{
 
+const precio=tarjeta.querySelector(".precio").valueAsNumber;
+
+const stock=tarjeta.querySelector(".stock").valueAsNumber;
+
+if(!Number.isFinite(precio)||precio<=0){
+
+throw new Error("Precio inválido");
+
+}
+
+if(!Number.isSafeInteger(stock)||stock<0||stock>2147483647){
+
+throw new Error("Existencias inválidas");
+
+}
+
 const {data,error}=await db.from("productos")
+
 .update({
 
-precio:Number(tarjeta.querySelector(".precio").value),
+precio:precio,
 
-existencias:Number(tarjeta.querySelector(".stock").value),
+existencias:stock,
 
 activo:tarjeta.querySelector(".activo").checked
 
 })
+
 .eq("id",p.id)
+
 .eq("existencias",p.existencias)
+
 .eq("precio",p.precio)
+
 .eq("activo",p.activo)
+
 .select("id");
 
 if(error)throw error;
@@ -481,17 +721,17 @@ throw new Error(
 
 }
 
-if(!activo||turno!==sesion)return;
+if(!vigente(turno,revision,"inventario"))return;
 
 await cargar();
 
-if(!activo||turno!==sesion)return;
+if(!vigente(turno,revision,"inventario"))return;
 
 mensaje("Cambios guardados: "+p.nombre);
 
 }catch(error){
 
-if(activo&&turno===sesion){
+if(vigente(turno,revision,"inventario")){
 
 mensaje("Error: "+error.message);
 
@@ -513,7 +753,7 @@ mensaje("Catálogo cargado");
 
 }catch(error){
 
-if(activo&&turno===sesion){
+if(vigente(turno,revision,"inventario")){
 
 mensaje("Error: "+error.message);
 
@@ -527,6 +767,8 @@ el("verPedidos").onclick=mostrarPedidos;
 
 el("verInventario").onclick=mostrarInventario;
 
+el("verHornadas").onclick=mostrarHornadas;
+
 el("recargarPedidos").onclick=cargarPedidos;
 
 el("recargar").onclick=cargar;
@@ -537,9 +779,9 @@ activo=false;
 
 sesion++;
 
-el("productos").replaceChildren();
+revisionVista++;
 
-el("pedidos").replaceChildren();
+limpiarPanel();
 
 el("panel").hidden=true;
 
@@ -547,13 +789,53 @@ el("acceso").hidden=false;
 
 el("clave").value="";
 
+const boton=el("formulario").querySelector("button");
+
+boton.disabled=true;
+
+try{
+
 const {error}=await db.auth.signOut();
 
 mensaje(error
 ?"Error al cerrar sesión: "+error.message
 :"Sesión cerrada correctamente");
 
+}finally{
+
+boton.disabled=false;
+
+}
+
 };
+
+db.auth.onAuthStateChange((evento,session)=>{
+
+if(activo&&(
+evento==="SIGNED_OUT"||
+!session||
+session.user?.id!==ADMIN
+)){
+
+activo=false;
+
+sesion++;
+
+revisionVista++;
+
+limpiarPanel();
+
+el("panel").hidden=true;
+
+el("acceso").hidden=false;
+
+el("clave").value="";
+
+mensaje("Sesión finalizada. Inicia sesión nuevamente.");
+
+}
+
+});
 
 </script>
 

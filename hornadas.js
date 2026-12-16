@@ -1,3 +1,4 @@
+
 "use strict";
 
 const Hornadas = (() => {
@@ -7,7 +8,6 @@ const Hornadas = (() => {
   let revision = 0;
 
   const pendientes = new Map();
-
   const zona = "America/Mexico_City";
 
   function nodo(tipo, texto, clase) {
@@ -36,8 +36,7 @@ const Hornadas = (() => {
 
   function fechaLocal() {
     const partes = new Intl.DateTimeFormat(
-      "en-CA",
-      {
+      "en-CA", {
         timeZone: zona,
         year: "numeric",
         month: "2-digit",
@@ -64,13 +63,27 @@ const Hornadas = (() => {
 
   function horaTexto(fecha) {
     return new Date(fecha).toLocaleString(
-      "es-MX",
-      {
+      "es-MX", {
         timeZone: zona,
         dateStyle: "medium",
         timeStyle: "short"
       }
     );
+  }
+
+  function cierreVencido(hornada) {
+    return new Date(hornada.cierre)
+      .getTime() <= Date.now();
+  }
+
+  function borradorVencido(hornada) {
+    return hornada.fecha <= fechaLocal() ||
+      cierreVencido(hornada);
+  }
+
+  function fechaPermitida(hornada) {
+    return hornada.fecha <= fechaLocal() &&
+      cierreVencido(hornada);
   }
 
   async function rpc(nombre, argumentos = {}) {
@@ -92,7 +105,6 @@ const Hornadas = (() => {
     const b = nodo("button", texto, clase);
 
     b.type = "button";
-
     b.onclick = () => ejecutar(accion);
 
     return b;
@@ -127,11 +139,13 @@ const Hornadas = (() => {
     } finally {
 
       if (turno === revision) {
+
         ocupado = false;
 
         botones.forEach((b, i) => {
           b.disabled = estados[i];
         });
+
       }
 
     }
@@ -141,9 +155,7 @@ const Hornadas = (() => {
   function campo(tipo, etiqueta, valor = "") {
 
     const grupo = nodo("div");
-
     const label = nodo("label", etiqueta);
-
     const input = nodo("input");
 
     input.type = tipo;
@@ -203,21 +215,27 @@ const Hornadas = (() => {
         if (!entrega.input.value ||
             !cierre.input.value ||
             !hora.input.value) {
+
           throw new Error(
             "Completa todas las fechas y horarios"
           );
+
         }
 
         if (entrega.input.value <= fechaLocal()) {
+
           throw new Error(
             "La entrega debe ser en una fecha futura"
           );
+
         }
 
         if (cierre.input.value >= entrega.input.value) {
+
           throw new Error(
             "El cierre debe ser anterior al día de entrega"
           );
+
         }
 
         const limite =
@@ -225,9 +243,11 @@ const Hornadas = (() => {
           hora.input.value + ":00-06:00";
 
         if (new Date(limite).getTime() <= Date.now()) {
+
           throw new Error(
             "El cierre debe ser posterior a la hora actual"
           );
+
         }
 
         await rpc("crear_hornada", {
@@ -264,8 +284,10 @@ const Hornadas = (() => {
       }
 
       if (fila.producto_id !== null) {
+
         grupos.get(fila.hornada_id)
           .productos.push(fila);
+
       }
 
     }
@@ -309,10 +331,18 @@ const Hornadas = (() => {
     caja.appendChild(
       boton("Guardar cantidad", async () => {
 
+        if (borradorVencido(hornada)) {
+
+          throw new Error("La hornada ha vencido");
+
+        }
+
         const valor = cantidad.input.valueAsNumber;
 
         if (!numeroValido(valor)) {
+
           throw new Error("Cantidad inválida");
+
         }
 
         await rpc("configurar_hornada_producto", {
@@ -341,7 +371,9 @@ const Hornadas = (() => {
   function leerPendiente(clave) {
 
     if (pendientes.has(clave)) {
+
       return pendientes.get(clave);
+
     }
 
     try {
@@ -414,8 +446,7 @@ const Hornadas = (() => {
 
     const puedeTransferir =
       hornada.estado === "cerrada" &&
-      hornada.fecha <= fechaLocal() &&
-      new Date(hornada.cierre).getTime() <= Date.now();
+      fechaPermitida(hornada);
 
     if (
       pendiente ||
@@ -462,12 +493,24 @@ const Hornadas = (() => {
 
             let solicitud = leerPendiente(clave);
 
+            if (!solicitud &&
+                (hornada.estado !== "cerrada" ||
+                 !fechaPermitida(hornada))) {
+
+              throw new Error(
+                "Todavía no puedes transferir sobrantes"
+              );
+
+            }
+
             const valor = solicitud
               ? solicitud.cantidad
               : cantidad.input.valueAsNumber;
 
             if (!numeroValido(valor) || valor < 1) {
+
               throw new Error("Cantidad inválida");
+
             }
 
             if (!solicitud &&
@@ -479,10 +522,13 @@ const Hornadas = (() => {
 
             }
 
-            if (!window.confirm(
-              "¿Confirmas la transferencia de " +
-              valor + " bollos a venta inmediata?"
-            )) return;
+            const pregunta = solicitud
+              ? "¿Reintentar la misma transferencia de " +
+                valor + " bollos?"
+              : "¿Confirmas que tienes físicamente " +
+                valor + " bollos sobrantes para venta inmediata?";
+
+            if (!window.confirm(pregunta)) return;
 
             if (!solicitud) {
 
@@ -495,6 +541,8 @@ const Hornadas = (() => {
 
             }
 
+            cantidad.input.disabled = true;
+
             try {
 
               await rpc("transferir_sobrantes", {
@@ -505,8 +553,6 @@ const Hornadas = (() => {
               });
 
             } catch (error) {
-
-              cantidad.input.disabled = true;
 
               throw new Error(
                 error.message +
@@ -554,6 +600,31 @@ const Hornadas = (() => {
 
     if (hornada.estado === "borrador") {
 
+      if (borradorVencido(hornada)) {
+
+        tarjeta.appendChild(
+          nodo("p",
+            "Hornada vencida. Ya no puede abrirse ni modificarse.",
+            "estado"
+          )
+        );
+
+        for (const producto of hornada.productos) {
+
+          tarjeta.appendChild(
+            nodo("p",
+              producto.nombre +
+              " — Capacidad programada: " +
+              producto.capacidad
+            )
+          );
+
+        }
+
+        return tarjeta;
+
+      }
+
       for (const producto of catalogo) {
 
         if (producto.activo) {
@@ -568,6 +639,12 @@ const Hornadas = (() => {
 
       tarjeta.appendChild(
         boton("Abrir pedidos anticipados", async () => {
+
+          if (borradorVencido(hornada)) {
+
+            throw new Error("La hornada ha vencido");
+
+          }
 
           if (!window.confirm(
             "¿Publicar esta hornada para recibir pedidos?"
@@ -598,7 +675,7 @@ const Hornadas = (() => {
 
     if (hornada.estado === "abierta") {
 
-      if (new Date(hornada.cierre).getTime() <= Date.now()) {
+      if (cierreVencido(hornada)) {
 
         tarjeta.appendChild(
           nodo("p",
@@ -630,22 +707,83 @@ const Hornadas = (() => {
 
     if (hornada.estado === "cerrada") {
 
+      const haySobrantes = hornada.productos.some(
+        p => Number(p.disponibles) > 0
+      );
+
+      const hayTransferenciasPendientes =
+        hornada.productos.some(p =>
+          Boolean(leerPendiente(
+            claveTransferencia(hornada, p)
+          ))
+        );
+
+      if (!fechaPermitida(hornada)) {
+
+        tarjeta.appendChild(
+          nodo("p",
+            "Pedidos cerrados. La transferencia de sobrantes y la finalización estarán disponibles a partir de la fecha de entrega.",
+            "estado"
+          )
+        );
+
+      } else if (hayTransferenciasPendientes) {
+
+        tarjeta.appendChild(
+          nodo("p",
+            "Primero verifica las transferencias pendientes.",
+            "estado"
+          )
+        );
+
+      } else if (haySobrantes) {
+
+        tarjeta.appendChild(
+          nodo("p",
+            "Existen sobrantes pendientes de resolver antes de finalizar.",
+            "estado"
+          )
+        );
+
+      } else {
+
+        tarjeta.appendChild(
+          boton("Finalizar hornada", async () => {
+
+            if (!fechaPermitida(hornada)) {
+
+              throw new Error(
+                "Todavía no puedes finalizar esta hornada"
+              );
+
+            }
+
+            if (!window.confirm(
+              "¿Finalizar definitivamente esta hornada? Verifica que todos los pedidos estén entregados o cancelados."
+            )) return;
+
+            await rpc("finalizar_hornada", {
+              p_hornada_id: hornada.id
+            });
+
+            await cargar();
+
+            aviso("Hornada finalizada correctamente.");
+
+          }, "confirmar")
+        );
+
+      }
+
+    }
+
+    if (hornada.estado === "finalizada") {
+
       tarjeta.appendChild(
-        boton("Finalizar hornada", async () => {
-
-          if (!window.confirm(
-            "¿Finalizar definitivamente esta hornada?"
-          )) return;
-
-          await rpc("finalizar_hornada", {
-            p_hornada_id: hornada.id
-          });
-
-          await cargar();
-
-          aviso("Hornada finalizada correctamente.");
-
-        }, "confirmar")
+        nodo("p",
+          "Hornada finalizada. Historial conservado.",
+          "estado"
+        )
       );
 
     }

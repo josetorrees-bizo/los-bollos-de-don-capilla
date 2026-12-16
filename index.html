@@ -1,4 +1,3 @@
- 
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -182,7 +181,7 @@ font-size:14px;
 font-weight:bold;
 margin:8px;
 }
-input{
+input,select{
 width:100%;
 padding:14px;
 margin:8px 0;
@@ -219,7 +218,7 @@ color:#24752b;
 white-space:pre-line;
 overflow-wrap:anywhere;
 }
-#estadoAvisos{
+#estadoAvisos,.informacion{
 background:#fffaf0;
 border:1px solid #d4a342;
 border-radius:12px;
@@ -274,8 +273,13 @@ de nuestros deliciosos bollos rellenos.</p>
 
 <section>
 
-<button onclick="ir('productos')">
+<button onclick="elegirModalidad('inmediato')">
 🥖 Ver nuestro catálogo
+</button>
+
+<button class="alt"
+onclick="elegirModalidad('anticipado')">
+📅 Aparta tus bollos
 </button>
 
 <button onclick="ir('pedido')">
@@ -329,6 +333,61 @@ Existencias consultadas en línea.
 </section>
 </div>
 
+<div id="anticipados" class="pantalla" hidden>
+
+<button class="regresar" onclick="ir('inicio')">
+← Regresar al inicio
+</button>
+
+<section>
+
+<h2>📅 Pedidos anticipados</h2>
+
+<p>Aparta tus bollos favoritos para nuestra
+próxima hornada.</p>
+
+<p id="estadoHornadas" role="status">
+Consultando próximas hornadas...
+</p>
+
+<div id="selectorHornadas" hidden>
+
+<label for="fechaHornada">
+Selecciona tu fecha de entrega
+</label>
+
+<select id="fechaHornada"
+onchange="cambiarHornada(this.value)">
+</select>
+
+<div id="informacionHornada"
+class="informacion"></div>
+
+</div>
+
+<div class="catalogo"
+id="catalogoAnticipado"></div>
+
+<button id="actualizarHornadas"
+class="alt"
+onclick="cargarHornadas()">
+Actualizar próximas hornadas
+</button>
+
+<p class="nota">
+Los pedidos anticipados tienen
+disponibilidad independiente.
+El pago se realiza al entregar.
+</p>
+
+<button onclick="ir('pedido')">
+🛒 Ver mi pedido
+<span id="contadorAnticipados"></span>
+</button>
+
+</section>
+</div>
+
 <div id="pedido" class="pantalla" hidden>
 
 <button class="regresar" onclick="ir('inicio')">
@@ -339,6 +398,9 @@ Existencias consultadas en línea.
 
 <h2>🛒 Mi pedido</h2>
 
+<div id="modalidadPedido"
+class="informacion"></div>
+
 <div id="resumen">
 Todavía no has seleccionado bollos.
 </div>
@@ -347,7 +409,7 @@ Todavía no has seleccionado bollos.
 
 <div class="total" id="total">$0.00 MXN</div>
 
-<button onclick="ir('productos')">
+<button onclick="seguirEligiendo()">
 Seguir eligiendo
 </button>
 
@@ -422,8 +484,8 @@ para gestionar tu pedido.
 
 <p><b>¡No te quedes sin tus bollos favoritos!</b></p>
 
-<p>Recibe un aviso cuando tengamos
-bollos recién horneados.</p>
+<p>Recibe avisos de nuestras próximas hornadas
+y bollos recién horneados.</p>
 
 <div id="estadoAvisos" role="status">
 Consultando servicio de notificaciones...
@@ -452,8 +514,13 @@ No necesitas proporcionar tu nombre ni teléfono.
 Puedes desactivar los avisos cuando quieras.
 </p>
 
-<button onclick="ir('productos')">
+<button onclick="elegirModalidad('inmediato')">
 Ver nuestro catálogo
+</button>
+
+<button class="alt"
+onclick="elegirModalidad('anticipado')">
+Ver próximas hornadas
 </button>
 
 </section>
@@ -483,7 +550,7 @@ y permitirnos compartir nuestros bollos contigo.</p>
 
 <h2>Dios en primer lugar que todo</h2>
 
-<button onclick="ir('productos')">
+<button onclick="elegirModalidad('inmediato')">
 Conoce nuestros productos
 </button>
 
@@ -509,7 +576,7 @@ const API_KEY =
 const SITE_KEY =
 "0x4AAAAAAGsN1cNOkI7YZPvT";
 
-const imagenes = {
+const imagenes={
 1:"hawaiano.jpg",
 2:"choriqueso.jpg",
 3:"zarzamora.jpg",
@@ -519,15 +586,27 @@ const imagenes = {
 const pantallas=[
 "inicio",
 "productos",
+"anticipados",
 "pedido",
 "avisos",
 "historia"
 ];
 
+const $=id=>document.getElementById(id);
+
 let pantallaActual="inicio";
+let modalidad="inmediato";
+
 let productos=[];
+let productosAnticipados=[];
+let hornadas=[];
+let hornadaSeleccionada=null;
+let moduloAnticipados=null;
+
 let cargando=false;
+let cargandoHornadas=false;
 let enviando=false;
+
 let token="";
 let widget=null;
 let solicitudPendiente=null;
@@ -543,8 +622,6 @@ const CLAVE_ESTADO_AVISOS=
 
 const CLAVE_TOKEN_AVISOS=
 "doncapilla_token_notificaciones";
-
-const $=id=>document.getElementById(id);
 
 function leerLocal(clave){
 try{
@@ -571,13 +648,28 @@ leerLocal(CLAVE_ESTADO_AVISOS)==="si" &&
 !!leerLocal(CLAVE_TOKEN_AVISOS);
 
 try{
+
 solicitudPendiente=
-JSON.parse(localStorage.getItem("doncapilla_pendiente")||"null");
+JSON.parse(
+localStorage.getItem("doncapilla_pendiente")||"null"
+);
+
 }catch{
+
 solicitudPendiente=null;
+
+}
+
+if(solicitudPendiente){
+
+modalidad=
+solicitudPendiente.modalidad==="anticipado"
+?"anticipado":"inmediato";
+
 }
 
 function escapar(valor){
+
 return String(valor).replace(/[&<>"']/g,
 c=>({
 "&":"&amp;",
@@ -586,6 +678,7 @@ c=>({
 '"':"&quot;",
 "'":"&#39;"
 }[c]));
+
 }
 
 function mensaje(texto){
@@ -596,10 +689,124 @@ function mensajeAvisos(texto){
 $("mensajeAvisos").textContent=texto;
 }
 
+function fechaBonita(fecha){
+
+if(moduloAnticipados){
+
+return moduloAnticipados.formatoFecha(fecha);
+
+}
+
+return String(fecha||"");
+
+}
+
+function carritoActual(){
+
+return modalidad==="anticipado"
+?productosAnticipados
+:productos;
+
+}
+
+function cantidadActual(){
+
+return carritoActual().reduce(
+(a,p)=>a+p.cantidad,0
+);
+
+}
+
+function ocupado(){
+
+return enviando||
+cargando||
+cargandoHornadas;
+
+}
+
+function cambiarModalidad(nueva){
+
+if(ocupado())return false;
+
+if(solicitudPendiente){
+
+alert(
+"Tienes un pedido pendiente de verificar. "+
+"Primero debes confirmar su resultado."
+);
+
+ir("pedido");
+
+return false;
+
+}
+
+if(nueva===modalidad)return true;
+
+if(cantidadActual()>0){
+
+if(!confirm(
+"Al cambiar de modalidad se vaciará "+
+"tu carrito actual. ¿Deseas continuar?"
+))return false;
+
+}
+
+productos.forEach(p=>p.cantidad=0);
+
+productosAnticipados.forEach(
+p=>p.cantidad=0
+);
+
+modalidad=nueva;
+
+actualizar();
+
+return true;
+
+}
+
+function elegirModalidad(nueva){
+
+if(!cambiarModalidad(nueva))return;
+
+ir(nueva==="anticipado"
+?"anticipados":"productos");
+
+}
+
+function seguirEligiendo(){
+
+if(solicitudPendiente){
+
+mensaje(
+"Primero confirma el resultado de tu pedido pendiente."
+);
+
+return;
+
+}
+
+ir(modalidad==="anticipado"
+?"anticipados":"productos");
+
+}
+
 function mostrarPantalla(id){
 
-if(!pantallas.includes(id)){
-id="inicio";
+if(!pantallas.includes(id))id="inicio";
+
+if(id==="productos"&&modalidad!=="inmediato"){
+
+if(!cambiarModalidad("inmediato"))return;
+
+}
+
+if(id==="anticipados"&&modalidad!=="anticipado"){
+
+if(!cambiarModalidad("anticipado"))return;
+
 }
 
 pantallas.forEach(nombre=>{
@@ -619,6 +826,10 @@ iniciarSeguridadAvisos();
 actualizarAvisos();
 }
 
+if(id==="anticipados"){
+cargarHornadas();
+}
+
 actualizar();
 
 }
@@ -628,7 +839,9 @@ function ir(id){
 if(!pantallas.includes(id))return;
 
 if(location.hash!=="#"+id){
+
 history.pushState(null,"","#"+id);
+
 }
 
 mostrarPantalla(id);
@@ -636,11 +849,19 @@ mostrarPantalla(id);
 }
 
 window.addEventListener("popstate",()=>{
-mostrarPantalla(location.hash.slice(1)||"inicio");
+
+mostrarPantalla(
+location.hash.slice(1)||"inicio"
+);
+
 });
 
 window.addEventListener("hashchange",()=>{
-mostrarPantalla(location.hash.slice(1)||"inicio");
+
+mostrarPantalla(
+location.hash.slice(1)||"inicio"
+);
+
 });
 
 function iniciarSeguridad(){
@@ -659,27 +880,44 @@ theme:"light",
 size:"flexible",
 
 callback:function(valor){
+
 token=valor;
 actualizar();
+
 },
 
 "expired-callback":function(){
+
 token="";
 actualizar();
+
 },
 
 "error-callback":function(){
+
 token="";
-mensaje("No se pudo realizar la verificación de seguridad. Intenta recargar la página.");
+
+mensaje(
+"No se pudo realizar la verificación "+
+"de seguridad. Recarga la página."
+);
+
 actualizar();
+
 }
 
 });
 
 }catch{
+
 token="";
-mensaje("No se pudo iniciar la verificación de seguridad.");
+
+mensaje(
+"No se pudo iniciar la verificación de seguridad."
+);
+
 actualizar();
+
 }
 
 }
@@ -688,12 +926,18 @@ function reiniciarSeguridad(){
 
 token="";
 
-if(widget!==null && window.turnstile){
+if(widget!==null&&window.turnstile){
 
 try{
+
 turnstile.reset(widget);
+
 }catch{
-mensaje("Recarga la página para verificar nuevamente.");
+
+mensaje(
+"Recarga la página para verificar nuevamente."
+);
+
 }
 
 }
@@ -717,52 +961,71 @@ theme:"light",
 size:"flexible",
 
 callback:function(valor){
+
 tokenAvisos=valor;
 actualizarAvisos();
+
 },
 
 "expired-callback":function(){
+
 tokenAvisos="";
 actualizarAvisos();
+
 },
 
 "error-callback":function(){
+
 tokenAvisos="";
+
 mensajeAvisos(
-"No se pudo completar la verificación. Recarga la página."
+"No se pudo completar la verificación. "+
+"Recarga la página."
 );
+
 actualizarAvisos();
+
 }
 
 });
 
 }catch{
+
 tokenAvisos="";
+
 mensajeAvisos(
 "No se pudo iniciar la verificación de avisos."
 );
+
 actualizarAvisos();
+
 }
 
 }
 
 function iniciarVerificaciones(){
+
 iniciarSeguridad();
 iniciarSeguridadAvisos();
+
 }
 
 function reiniciarSeguridadAvisos(){
 
 tokenAvisos="";
 
-if(widgetAvisos!==null && window.turnstile){
+if(widgetAvisos!==null&&window.turnstile){
 
 try{
+
 turnstile.reset(widgetAvisos);
+
 }catch{
+
 mensajeAvisos(
 "Recarga la página para verificar nuevamente."
 );
+
 }
 
 }
@@ -792,11 +1055,11 @@ moduloAvisosListo &&
 !procesandoAvisos;
 
 $("activarAvisos").disabled=
-!disponible || permiso==="denied";
+!disponible||permiso==="denied";
 
 $("desactivarAvisos").disabled=
-!disponible ||
-(!tieneToken && permiso!=="granted");
+!disponible||
+(!tieneToken&&permiso!=="granted");
 
 if(procesandoAvisos){
 
@@ -824,8 +1087,8 @@ $("estadoAvisos").textContent=
 "Notificaciones bloqueadas en el navegador.";
 
 }else if(
-avisosConfirmados &&
-tieneToken &&
+avisosConfirmados&&
+tieneToken&&
 permiso==="granted"
 ){
 
@@ -848,8 +1111,8 @@ $("estadoAvisos").textContent=
 
 async function gestionarAvisos(accion){
 
-if(procesandoAvisos ||
-!tokenAvisos ||
+if(procesandoAvisos||
+!tokenAvisos||
 !moduloAvisosListo)return;
 
 if(!["activar","desactivar"].includes(accion))return;
@@ -873,20 +1136,20 @@ const resultado=
 await window.activarNotificaciones(captcha);
 
 if(!resultado){
+
 throw new Error(
 "No se confirmó la activación."
 );
+
 }
 
 avisosConfirmados=true;
 
-guardarLocal(
-CLAVE_ESTADO_AVISOS,"si"
-);
+guardarLocal(CLAVE_ESTADO_AVISOS,"si");
 
 mensajeAvisos(
 "¡Notificaciones activadas correctamente!\n"+
-"Tu dispositivo quedó registrado para recibir avisos de nuevas hornadas."
+"Tu dispositivo quedó registrado para recibir avisos."
 );
 
 }else{
@@ -895,9 +1158,11 @@ const resultado=
 await window.desactivarNotificaciones(captcha);
 
 if(resultado!==true){
+
 throw new Error(
 "No se confirmó la desactivación."
 );
+
 }
 
 avisosConfirmados=false;
@@ -915,7 +1180,7 @@ mensajeAvisos(
 mensajeAvisos(
 error instanceof Error
 ?error.message
-:"No se pudo actualizar el registro. Intenta nuevamente."
+:"No se pudo actualizar el registro."
 );
 
 }finally{
@@ -930,7 +1195,12 @@ actualizarAvisos();
 
 }
 
-window.addEventListener("focus",actualizarAvisos);
+window.addEventListener("focus",()=>{
+
+actualizarAvisos();
+actualizar();
+
+});
 
 async function cargar(){
 
@@ -954,41 +1224,62 @@ URL_SUPABASE+
 "/rest/v1/productos?select=id,nombre,precio,existencias,activo&activo=eq.true&order=id",
 {
 headers:{apikey:API_KEY},
-cache:"no-store"
+cache:"no-store",
+signal:AbortSignal.timeout(15000)
 }
 );
 
 if(!respuesta.ok){
-throw new Error("Inventario no disponible");
+
+throw new Error(
+"Inventario no disponible"
+);
+
 }
 
 const datos=await respuesta.json();
 
+if(!Array.isArray(datos)){
+
+throw new Error(
+"Respuesta inválida"
+);
+
+}
+
 productos=datos.map(p=>({
+
 id:p.id,
 nombre:p.nombre,
 precio:Number(p.precio),
-existencias:Math.max(0,Number(p.existencias)||0),
+existencias:Math.max(
+0,Number(p.existencias)||0
+),
 imagen:imagenes[p.id]||"",
 cantidad:Math.min(
 anteriores.get(p.id)||0,
 Math.max(0,Number(p.existencias)||0),
 100
 )
+
 }));
 
 $("conexion").textContent=
 "Disponibilidad actualizada";
 
-mostrar();
+mostrarCatalogo(
+productos,"catalogo","i"
+);
 
 }catch(error){
 
 productos=[];
+
 $("catalogo").innerHTML="";
 
 $("conexion").textContent=
-"No pudimos consultar el inventario. Intenta nuevamente.";
+"No pudimos consultar el inventario. "+
+"Intenta nuevamente.";
 
 }finally{
 
@@ -999,13 +1290,224 @@ actualizar();
 
 }
 
-function mostrar(){
+async function cargarHornadas(){
 
-$("catalogo").innerHTML=
-productos.map((p,i)=>`
+if(cargandoHornadas||enviando)return;
+
+if(solicitudPendiente)return;
+
+cargandoHornadas=true;
+
+$("estadoHornadas").textContent=
+"Consultando próximas hornadas...";
+
+actualizar();
+
+const idAnterior=
+hornadaSeleccionada?.id||null;
+
+const cantidadesAnteriores=new Map(
+productosAnticipados.map(
+p=>[p.id,p.cantidad]
+)
+);
+
+try{
+
+if(!moduloAnticipados){
+
+moduloAnticipados=
+await import("./anticipados.js?v=1");
+
+}
+
+hornadas=
+await moduloAnticipados.consultarHornadas();
+
+const selector=$("fechaHornada");
+
+selector.replaceChildren();
+
+for(const h of hornadas){
+
+const opcion=
+document.createElement("option");
+
+opcion.value=h.id;
+
+opcion.textContent=
+moduloAnticipados.formatoFecha(
+h.fecha_entrega
+);
+
+selector.appendChild(opcion);
+
+}
+
+if(hornadas.length===0){
+
+hornadaSeleccionada=null;
+productosAnticipados=[];
+
+$("selectorHornadas").hidden=true;
+
+$("catalogoAnticipado").innerHTML="";
+
+$("estadoHornadas").textContent=
+"Por el momento no tenemos hornadas "+
+"disponibles para apartar. "+
+"Activa los avisos para conocer las próximas.";
+
+return;
+
+}
+
+$("selectorHornadas").hidden=false;
+
+const existeAnterior=hornadas.some(
+h=>h.id===idAnterior
+);
+
+const id=existeAnterior
+?idAnterior
+:hornadas[0].id;
+
+selector.value=id;
+
+seleccionarHornadaInterna(
+id,
+existeAnterior
+?cantidadesAnteriores
+:new Map()
+);
+
+$("estadoHornadas").textContent=
+"¡Aparta tus bollos favoritos!";
+
+}catch(error){
+
+hornadas=[];
+hornadaSeleccionada=null;
+productosAnticipados=[];
+
+$("selectorHornadas").hidden=true;
+
+$("catalogoAnticipado").innerHTML="";
+
+$("estadoHornadas").textContent=
+"No pudimos consultar las próximas hornadas. "+
+"Intenta nuevamente.";
+
+}finally{
+
+cargandoHornadas=false;
+actualizar();
+
+}
+
+}
+
+function seleccionarHornadaInterna(
+id,
+cantidades=new Map()
+){
+
+hornadaSeleccionada=
+moduloAnticipados.seleccionarHornada(id);
+
+productosAnticipados=
+hornadaSeleccionada.productos.map(p=>({
+
+...p,
+
+cantidad:Math.min(
+cantidades.get(p.id)||0,
+p.existencias,
+100
+)
+
+}));
+
+$("informacionHornada").textContent=
+"Entrega: "+
+moduloAnticipados.formatoFecha(
+hornadaSeleccionada.fecha_entrega
+)+
+" | Cierre de pedidos: "+
+moduloAnticipados.formatoCierre(
+hornadaSeleccionada.cierre_pedidos
+);
+
+mostrarCatalogo(
+productosAnticipados,
+"catalogoAnticipado",
+"a"
+);
+
+}
+
+function cambiarHornada(id){
+
+const anterior=
+hornadaSeleccionada?.id||"";
+
+if(ocupado()||solicitudPendiente){
+
+$("fechaHornada").value=anterior;
+
+return;
+
+}
+
+if(id===anterior)return;
+
+if(productosAnticipados.some(
+p=>p.cantidad>0
+)){
+
+if(!confirm(
+"Al cambiar la fecha se vaciará "+
+"tu carrito anticipado. ¿Continuar?"
+)){
+
+$("fechaHornada").value=anterior;
+
+return;
+
+}
+
+}
+
+try{
+
+seleccionarHornadaInterna(id);
+
+}catch(error){
+
+$("estadoHornadas").textContent=
+error.message;
+
+cargarHornadas();
+
+}
+
+actualizar();
+
+}
+
+function mostrarCatalogo(
+lista,
+contenedor,
+prefijo
+){
+
+$(contenedor).innerHTML=
+lista.map((p,i)=>`
+
 <div class="producto">
 
-${p.imagen?`<img src="${p.imagen}"
+${p.imagen?`<img
+src="${escapar(p.imagen)}"
 alt="${escapar(p.nombre)}"
 loading="lazy">`:""}
 
@@ -1015,37 +1517,84 @@ loading="lazy">`:""}
 $${p.precio.toFixed(2)}
 </div>
 
-<div class="${p.existencias>0?'disponible':'agotado'}">
+<div class="${p.existencias>0
+?'disponible':'agotado'}">
+
 ${p.existencias>0
 ?p.existencias+" disponibles"
 :"AGOTADO"}
+
 </div>
 
 <div class="cantidad">
 
-<button id="menos${i}"
+<button
+id="${prefijo}menos${i}"
 aria-label="Quitar bollo"
-onclick="cambiar(${i},-1)">−</button>
+onclick="cambiar('${prefijo}',${i},-1)">
+−
+</button>
 
-<span id="cantidad${i}">0</span>
+<span id="${prefijo}cantidad${i}">
+0
+</span>
 
-<button id="mas${i}"
+<button
+id="${prefijo}mas${i}"
 aria-label="Agregar bollo"
-onclick="cambiar(${i},1)">+</button>
+onclick="cambiar('${prefijo}',${i},1)">
++
+</button>
 
 </div>
 </div>
+
 `).join("");
 
 actualizar();
 
 }
 
-function cambiar(i,n){
+function hornadaVigente(){
 
-if(enviando||cargando||solicitudPendiente)return;
+return !!hornadaSeleccionada&&
+Date.parse(
+hornadaSeleccionada.cierre_pedidos
+)>Date.now();
 
-const p=productos[i];
+}
+
+function cambiar(prefijo,i,n){
+
+if(ocupado()||solicitudPendiente)return;
+
+if(prefijo==="a"){
+
+if(modalidad!=="anticipado")return;
+
+if(!hornadaVigente()){
+
+alert(
+"El plazo para apartar bollos ha terminado."
+);
+
+cargarHornadas();
+
+return;
+
+}
+
+}else if(modalidad!=="inmediato"){
+
+return;
+
+}
+
+const lista=prefijo==="a"
+?productosAnticipados
+:productos;
+
+const p=lista[i];
 
 if(!p)return;
 
@@ -1059,6 +1608,34 @@ actualizar();
 
 }
 
+function actualizarControles(
+lista,
+prefijo,
+bloqueado
+){
+
+lista.forEach((p,i)=>{
+
+const cantidad=
+$(prefijo+"cantidad"+i);
+
+if(!cantidad)return;
+
+cantidad.textContent=p.cantidad;
+
+$(prefijo+"menos"+i).disabled=
+bloqueado||p.cantidad===0;
+
+$(prefijo+"mas"+i).disabled=
+bloqueado||
+p.cantidad>=Math.min(
+p.existencias,100
+);
+
+});
+
+}
+
 function actualizar(){
 
 let total=0;
@@ -1066,31 +1643,34 @@ let piezas=0;
 let resumen="";
 
 const bloqueado=
-enviando||cargando||!!solicitudPendiente;
+ocupado()||!!solicitudPendiente;
 
-productos.forEach((p,i)=>{
+actualizarControles(
+productos,
+"i",
+bloqueado||modalidad!=="inmediato"
+);
 
-const cantidad=$("cantidad"+i);
+actualizarControles(
+productosAnticipados,
+"a",
+bloqueado||
+modalidad!=="anticipado"||
+!hornadaVigente()
+);
 
-if(cantidad){
-
-cantidad.textContent=p.cantidad;
-
-$("menos"+i).disabled=
-bloqueado||p.cantidad===0;
-
-$("mas"+i).disabled=
-bloqueado||p.cantidad>=Math.min(p.existencias,100);
-
-}
+carritoActual().forEach(p=>{
 
 piezas+=p.cantidad;
 total+=p.cantidad*p.precio;
 
 if(p.cantidad>0){
 
-resumen+=`<p>${p.cantidad} × ${escapar(p.nombre)}
-<br><b>$${(p.cantidad*p.precio).toFixed(2)}</b></p>`;
+resumen+=`
+<p>${p.cantidad} × ${escapar(p.nombre)}
+<br>
+<b>$${(p.cantidad*p.precio).toFixed(2)}</b>
+</p>`;
 
 }
 
@@ -1098,19 +1678,38 @@ resumen+=`<p>${p.cantidad} × ${escapar(p.nombre)}
 
 if(solicitudPendiente){
 
-resumen=solicitudPendiente.productos.map(p=>
-`<p>${escapar(p.cantidad)} × ${
+resumen=solicitudPendiente.productos.map(p=>{
+
+const encontrado=
+[...productos,...productosAnticipados]
+.find(x=>x.id===p.producto_id);
+
+return `<p>${escapar(p.cantidad)} × ${
 escapar(
-productos.find(x=>x.id===p.producto_id)?.nombre
-||"Bollo"
+p.nombre||encontrado?.nombre||"Bollo"
 )
-}</p>`
-).join("");
+}</p>`;
+
+}).join("");
 
 piezas=solicitudPendiente.piezas;
-total=solicitudPendiente.total;
+
+total=Number(solicitudPendiente.total);
 
 }
+
+const tipo=
+solicitudPendiente?.modalidad||modalidad;
+
+const fecha=
+solicitudPendiente?.fecha_entrega||
+hornadaSeleccionada?.fecha_entrega;
+
+$("modalidadPedido").textContent=
+tipo==="anticipado"
+?"📅 Pedido anticipado"+
+(fecha?" · Entrega: "+fechaBonita(fecha):"")
+:"🥖 Pedido inmediato";
 
 $("resumen").innerHTML=
 resumen||"Todavía no has seleccionado bollos.";
@@ -1124,12 +1723,23 @@ $("contadorInicio").textContent=
 piezas>0?" ("+piezas+")":"";
 
 $("contadorCatalogo").textContent=
-piezas>0?" ("+piezas+")":"";
+tipo==="inmediato"&&piezas>0
+?" ("+piezas+")":"";
+
+$("contadorAnticipados").textContent=
+tipo==="anticipado"&&piezas>0
+?" ("+piezas+")":"";
 
 $("vaciarCarrito").disabled=bloqueado;
 
 $("actualizarInventario").disabled=
-enviando||cargando;
+ocupado();
+
+$("actualizarHornadas").disabled=
+bloqueado;
+
+$("fechaHornada").disabled=
+bloqueado;
 
 $("cliente").disabled=
 enviando||!!solicitudPendiente;
@@ -1137,45 +1747,63 @@ enviando||!!solicitudPendiente;
 $("telefono").disabled=
 enviando||!!solicitudPendiente;
 
+const vencido=
+!solicitudPendiente&&
+modalidad==="anticipado"&&
+!hornadaVigente();
+
 $("enviar").disabled=
-enviando||cargando||piezas===0||!token;
+ocupado()||
+piezas===0||
+!token||
+vencido;
 
 $("enviar").textContent=
-enviando?"Enviando pedido...":
-solicitudPendiente?"Reintentar mismo pedido":
-"Enviar mi pedido";
+enviando
+?"Enviando pedido..."
+:solicitudPendiente
+?"Reintentar mismo pedido"
+:"Enviar mi pedido";
 
 }
 
 function vaciar(){
 
-if(enviando||cargando||solicitudPendiente)return;
+if(ocupado()||solicitudPendiente)return;
 
-productos.forEach(p=>p.cantidad=0);
+carritoActual().forEach(
+p=>p.cantidad=0
+);
+
 actualizar();
 
 }
 
-$("telefono").addEventListener("input",function(){
+$("telefono").addEventListener(
+"input",function(){
 
-this.value=this.value.replace(/\D/g,"").slice(0,10);
+this.value=
+this.value.replace(/\D/g,"").slice(0,10);
 
 });
 
-$("formulario").addEventListener("submit",async function(e){
+$("formulario").addEventListener(
+"submit",async function(e){
 
 e.preventDefault();
 
-if(enviando||cargando||!token)return;
+if(ocupado()||!token)return;
 
 if(!solicitudPendiente){
 
 const cliente=$("cliente").value.trim();
+
 const telefono=$("telefono").value.trim();
 
 if(cliente.length<2||cliente.length>100){
 
 mensaje("Escribe un nombre válido.");
+
 return;
 
 }
@@ -1183,15 +1811,33 @@ return;
 if(!/^[0-9]{10}$/.test(telefono)){
 
 mensaje("Escribe un teléfono de 10 dígitos.");
+
 return;
 
 }
 
-const seleccion=productos.filter(p=>p.cantidad>0);
+const seleccion=
+carritoActual().filter(
+p=>p.cantidad>0
+);
 
 if(seleccion.length===0){
 
 mensaje("Selecciona tus bollos.");
+
+return;
+
+}
+
+if(modalidad==="anticipado"&&
+!hornadaVigente()){
+
+mensaje(
+"El plazo para realizar este pedido ha terminado."
+);
+
+actualizar();
+
 return;
 
 }
@@ -1203,20 +1849,33 @@ solicitud_id:crypto.randomUUID(),
 cliente,
 telefono,
 
+modalidad:modalidad,
+
+hornada_id:
+modalidad==="anticipado"
+?hornadaSeleccionada.id
+:null,
+
+fecha_entrega:
+modalidad==="anticipado"
+?hornadaSeleccionada.fecha_entrega
+:null,
+
 productos:seleccion.map(p=>({
+
 producto_id:p.id,
-cantidad:p.cantidad
+cantidad:p.cantidad,
+nombre:p.nombre
+
 })),
 
-piezas:seleccion.reduce((a,p)=>a+p.cantidad,0),
+piezas:seleccion.reduce(
+(a,p)=>a+p.cantidad,0
+),
 
 total:seleccion.reduce(
 (a,p)=>a+p.precio*p.cantidad,0
-),
-
-resumen:seleccion.map(p=>
-`<p>${p.cantidad} × ${escapar(p.nombre)}</p>`
-).join("")
+)
 
 };
 
@@ -1231,7 +1890,9 @@ JSON.stringify(solicitudPendiente)
 
 solicitudPendiente=null;
 
-mensaje("No se pudo guardar la solicitud de forma segura. Revisa el almacenamiento de tu navegador.");
+mensaje(
+"No se pudo guardar la solicitud de forma segura."
+);
 
 return;
 
@@ -1250,21 +1911,44 @@ actualizar();
 try{
 
 const respuesta=await fetch(
+
 URL_SUPABASE+"/functions/v1/pedido-seguro",
+
 {
+
 method:"POST",
 
 headers:{
+
 "Content-Type":"application/json",
 apikey:API_KEY
+
 },
 
 body:JSON.stringify({
 
 cliente:solicitudPendiente.cliente,
+
 telefono:solicitudPendiente.telefono,
-productos:solicitudPendiente.productos,
-solicitud_id:solicitudPendiente.solicitud_id,
+
+productos:solicitudPendiente.productos.map(
+p=>({
+
+producto_id:p.producto_id,
+cantidad:p.cantidad
+
+})
+),
+
+solicitud_id:
+solicitudPendiente.solicitud_id,
+
+modalidad:
+solicitudPendiente.modalidad||"inmediato",
+
+hornada_id:
+solicitudPendiente.hornada_id||null,
+
 token:token
 
 }),
@@ -1272,6 +1956,7 @@ token:token
 signal:AbortSignal.timeout(20000)
 
 }
+
 );
 
 const datos=await respuesta.json();
@@ -1280,11 +1965,20 @@ if(!respuesta.ok){
 
 if(respuesta.status===403){
 
-mensaje("La verificación de seguridad fue rechazada. Verifica nuevamente para reintentar el mismo pedido.");
+mensaje(
+"La verificación de seguridad fue rechazada. "+
+"Verifica nuevamente para reintentar "+
+"el mismo pedido."
+);
 
 }else{
 
-mensaje("No pudimos confirmar el resultado del pedido. Reintenta la misma solicitud o consulta con el establecimiento. No generes otro pedido.");
+mensaje(
+"No pudimos confirmar el resultado del pedido.\n"+
+(datos.error?String(datos.error)+"\n":"")+
+"Reintenta la misma solicitud o consulta "+
+"con el establecimiento. No generes otro pedido."
+);
 
 }
 
@@ -1296,29 +1990,61 @@ if(!datos.codigo||
 datos.total===undefined||
 !Number.isFinite(Number(datos.total))){
 
-mensaje("No recibimos una confirmación completa. Consulta con el establecimiento antes de realizar otro pedido.");
+mensaje(
+"No recibimos una confirmación completa. "+
+"Consulta con el establecimiento antes "+
+"de realizar otro pedido."
+);
 
 return;
 
 }
 
+const anticipado=
+solicitudPendiente.modalidad==="anticipado";
+
 $("confirmacion").textContent=
 
 "¡Pedido registrado!\n\n"+
+
 "Código: "+datos.codigo+"\n"+
-"Total: $"+Number(datos.total).toFixed(2)+" MXN\n"+
+
+"Modalidad: "+
+(anticipado?"Anticipado":"Inmediato")+"\n"+
+
+(anticipado
+?"Entrega: "+
+fechaBonita(
+solicitudPendiente.fecha_entrega
+)+"\n"
+:"")+
+
+"Total: $"+
+Number(datos.total).toFixed(2)+" MXN\n"+
+
 "Estado: "+datos.estado+"\n"+
+
 "Pago: "+datos.forma_pago+"\n\n"+
+
 "Guarda tu código de pedido.\n"+
+
 "Gracias por tu preferencia.";
 
 $("confirmacion").hidden=false;
 
-localStorage.removeItem("doncapilla_pendiente");
+localStorage.removeItem(
+"doncapilla_pendiente"
+);
 
 solicitudPendiente=null;
 
-productos.forEach(p=>p.cantidad=0);
+productos.forEach(
+p=>p.cantidad=0
+);
+
+productosAnticipados.forEach(
+p=>p.cantidad=0
+);
 
 $("cliente").value="";
 $("telefono").value="";
@@ -1327,7 +2053,12 @@ mensaje("");
 
 }catch(error){
 
-mensaje("No pudimos confirmar el resultado. Tu solicitud se conservó para evitar pedidos duplicados. Reintenta el mismo pedido o consulta con el establecimiento.");
+mensaje(
+"No pudimos confirmar el resultado. "+
+"Tu solicitud se conservó para evitar "+
+"pedidos duplicados. Reintenta el mismo "+
+"pedido o consulta con el establecimiento."
+);
 
 }finally{
 
@@ -1339,7 +2070,15 @@ actualizar();
 
 if(!solicitudPendiente){
 
+if(modalidad==="anticipado"){
+
+await cargarHornadas();
+
+}else{
+
 await cargar();
+
+}
 
 }
 
@@ -1349,22 +2088,33 @@ await cargar();
 
 if(solicitudPendiente){
 
-$("cliente").value=solicitudPendiente.cliente;
-$("telefono").value=solicitudPendiente.telefono;
+$("cliente").value=
+solicitudPendiente.cliente;
 
-mensaje("Tienes una solicitud pendiente de verificar. No realices otro pedido hasta confirmar su resultado.");
+$("telefono").value=
+solicitudPendiente.telefono;
+
+mensaje(
+"Tienes una solicitud pendiente de verificar. "+
+"No realices otro pedido hasta confirmar su resultado."
+);
 
 }
 
-mostrarPantalla(location.hash.slice(1)||"inicio");
+mostrarPantalla(
+solicitudPendiente
+?"pedido"
+:location.hash.slice(1)||"inicio"
+);
 
 cargar();
 
 import("./notificaciones.js?v=2")
+
 .then(()=>{
 
 moduloAvisosListo=
-typeof window.activarNotificaciones==="function" &&
+typeof window.activarNotificaciones==="function"&&
 typeof window.desactivarNotificaciones==="function";
 
 falloModuloAvisos=!moduloAvisosListo;
@@ -1372,6 +2122,7 @@ falloModuloAvisos=!moduloAvisosListo;
 actualizarAvisos();
 
 })
+
 .catch(()=>{
 
 falloModuloAvisos=true;
@@ -1379,6 +2130,27 @@ falloModuloAvisos=true;
 actualizarAvisos();
 
 });
+
+setInterval(()=>{
+
+if(modalidad==="anticipado"){
+
+actualizar();
+
+if(
+hornadaSeleccionada&&
+!hornadaVigente()&&
+!solicitudPendiente
+){
+
+$("estadoHornadas").textContent=
+"El plazo para realizar pedidos ha terminado.";
+
+}
+
+}
+
+},1000);
 
 </script>
 

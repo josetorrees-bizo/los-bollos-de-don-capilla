@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -31,6 +32,7 @@ input[type=checkbox]{width:auto}
 .pago{background:#f8f0e3;padding:10px;border-radius:8px}
 .modalidad{background:#e7efe4;padding:12px;border-radius:8px;font-weight:bold}
 .anticipado{background:#f3e3c5}
+.entregado{background:#dcefe1;color:#287446}
 footer{text-align:center;padding:20px}
 [hidden]{display:none!important}
 </style>
@@ -137,6 +139,25 @@ let activo=false;
 let sesion=0;
 let vista="pedidos";
 let revisionVista=0;
+
+function fechaLocalMexico(){
+
+const partes=new Intl.DateTimeFormat(
+"en-CA",{
+timeZone:zonaHoraria,
+year:"numeric",
+month:"2-digit",
+day:"2-digit"
+}).formatToParts(new Date());
+
+const valor=tipo=>
+partes.find(p=>p.type===tipo).value;
+
+return valor("year")+"-"+
+valor("month")+"-"+
+valor("day");
+
+}
 
 function fechaEntrega(fecha){
 
@@ -423,8 +444,17 @@ entrega.textContent=
 
 }
 
-tarjeta.querySelector(".estado").textContent=
-"Estado: "+p.estado;
+const estado=tarjeta.querySelector(".estado");
+
+estado.textContent="Estado: "+p.estado;
+
+if(p.estado==="entregado"){
+
+estado.classList.add("entregado");
+
+estado.textContent="Estado: entregado ✓";
+
+}
 
 tarjeta.querySelector(".total").textContent=
 "Total: "+dinero(p.total);
@@ -504,6 +534,52 @@ acciones.appendChild(boton);
 
 }
 
+/* NUEVA OPCION DE ENTREGA */
+
+if(["confirmado","preparando","listo"].includes(p.estado)){
+
+const puedeEntregar=
+p.modalidad==="inmediato"||
+(
+p.modalidad==="anticipado"&&
+p.fecha_entrega&&
+p.fecha_entrega<=fechaLocalMexico()
+);
+
+if(puedeEntregar){
+
+const boton=document.createElement("button");
+
+boton.className="confirmar";
+
+boton.textContent="Marcar como entregado";
+
+boton.onclick=()=>cambiarPedido(
+p.id,"entregar_pedido",tarjeta
+);
+
+acciones.appendChild(boton);
+
+}else{
+
+const aviso=document.createElement("p");
+
+aviso.className="estado";
+
+aviso.textContent=
+p.fecha_entrega
+?"Entrega disponible a partir del "+
+fechaEntrega(p.fecha_entrega)
+:"No se puede entregar: falta verificar la fecha.";
+
+acciones.appendChild(aviso);
+
+}
+
+}
+
+/* CANCELACION DE PEDIDOS */
+
 if(["pendiente","confirmado"].includes(p.estado)){
 
 const boton=document.createElement("button");
@@ -543,10 +619,17 @@ async function cambiarPedido(id,funcion,tarjeta){
 
 if(!activo||vista!=="pedidos")return;
 
-if(!["confirmar_pedido","cancelar_pedido"].includes(funcion))return;
+if(![
+"confirmar_pedido",
+"cancelar_pedido",
+"entregar_pedido"
+].includes(funcion))return;
 
-const pregunta=funcion==="cancelar_pedido"
+const pregunta=
+funcion==="cancelar_pedido"
 ?"¿Cancelar este pedido y devolver los bollos a su inventario correspondiente?"
+:funcion==="entregar_pedido"
+?"¿Confirmas que el cliente recibió su pedido y realizó el pago correspondiente?"
 :"¿El cliente ya confirmó su pedido por WhatsApp?";
 
 if(!window.confirm(pregunta))return;
@@ -583,9 +666,13 @@ await cargarPedidos();
 
 if(!vigente(turno,revision,"pedidos"))return;
 
-mensaje(funcion==="cancelar_pedido"
+mensaje(
+funcion==="cancelar_pedido"
 ?"Pedido cancelado. Inventario recuperado."
-:"Pedido confirmado correctamente.");
+:funcion==="entregar_pedido"
+?"Pedido entregado correctamente."
+:"Pedido confirmado correctamente."
+);
 
 }catch(error){
 

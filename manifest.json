@@ -1,0 +1,27 @@
+{
+  "id": "./",
+  "name": "Los Bollos de Don Capilla",
+  "short_name": "Don Capilla",
+  "description": "Desde 1990. Sabor y tradición. Dios en primer lugar que todo.",
+  "lang": "es-MX",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#fff8ed",
+  "theme_color": "#8b4513",
+  "icons": [
+    {
+      "src": "./icon-192(1).png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512(1).png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

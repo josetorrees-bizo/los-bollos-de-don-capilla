@@ -313,3 +313,75 @@ if (
   });
 
 }
+// INICIO DIAGNOSTICO TEMPORAL
+
+if (
+  new URLSearchParams(window.location.search)
+    .get("diagnostico") === "1"
+) {
+
+  const boton = document.createElement("button");
+
+  boton.textContent = "PROBAR NOTIFICACION LOCAL";
+
+  boton.style.cssText = `
+    position: fixed;
+    bottom: 25px;
+    left: 5%;
+    width: 90%;
+    padding: 18px;
+    background: #800000;
+    color: white;
+    font-size: 18px;
+    font-weight: bold;
+    border: 2px solid gold;
+    border-radius: 12px;
+    z-index: 999999;
+  `;
+
+  boton.onclick = async function () {
+
+    try {
+
+      if (Notification.permission !== "granted") {
+        throw new Error("Permiso no concedido");
+      }
+
+      await prepararNotificaciones();
+
+      if (!registro.active) {
+        throw new Error("Service Worker no activo");
+      }
+
+      await registro.showNotification(
+        "Los Bollos de Don Capilla",
+        {
+          body: "Prueba local 004. Don Bollito te saluda.",
+          icon: new URL(
+            "./icon-192(1).png",
+            import.meta.url
+          ).href,
+          tag: "diagnostico-local-004"
+        }
+      );
+
+      alert(
+        "Notificacion local solicitada correctamente."
+      );
+
+    } catch (error) {
+
+      alert(
+        "ERROR DE DIAGNOSTICO: " +
+        error.name + ": " + error.message
+      );
+
+    }
+
+  };
+
+  document.body.appendChild(boton);
+
+}
+
+// FIN DIAGNOSTICO TEMPORAL
